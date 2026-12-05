@@ -2,6 +2,14 @@ import { expect, test } from 'vitest'
 import { run } from './run.ts'
 
 test('scrapes every url', { timeout: 15_000 }, async () => {
-	const urls = ['data:text/html,<a>one</a>', 'data:text/html,<a>two</a>']
-	expect(await run(urls)).toEqual(urls.map((url) => ({ url, selectors: [] })))
+	const urls = [
+		'data:text/html,<style>a{color:red}</style><a>one</a>',
+		'data:text/html,<style>p{margin:0}</style><p>two</p>',
+	]
+	const results = await run(urls)
+	expect(results.map((result) => result.url)).toEqual(urls)
+	for (const result of results) {
+		expect(result.coverage.total_stylesheets).toBe(1)
+		expect(result.analysis).toHaveProperty('colors')
+	}
 })

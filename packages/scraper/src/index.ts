@@ -1,12 +1,27 @@
+import { scrape_css } from '@projectwallace/css-scraper'
 import type { Page } from 'playwright'
+import { summarize_analysis, type AnalysisSummary } from './analysis.ts'
+import { summarize_coverage, type CoverageSummary } from './coverage.ts'
 
-export type SelectionData = {
+export type ScrapeResult = {
 	url: string
-	selectors: string[]
+	analysis: AnalysisSummary
+	coverage: CoverageSummary
 }
 
-export async function scrape(page: Page, url: string): Promise<SelectionData> {
-	await page.goto(url)
-	// Placeholder: collect the CSS of the page and extract its selectors here
-	return { url, selectors: [] }
+// CSS coverage is only available in Chromium
+export async function scrape(page: Page, url: string): Promise<ScrapeResult> {
+	await page.coverage.startCSSCoverage()
+	const sources = await scrape_css(page, url, { waitUntil: 'networkidle' })
+	const entries = await page.coverage.stopCSSCoverage()
+	const coverage = entries.flatMap(({ url, text, ranges }) =>
+		text === undefined ? [] : [{ url, text, ranges }],
+	)
+	// Analyze the CSS as shipped (scraped by css-scraper), not the prettified text of the coverage report
+	const css = sources.map((source) => source.css).join('\n')
+	return {
+		url,
+		analysis: summarize_analysis(css),
+		coverage: summarize_coverage(coverage),
+	}
 }
