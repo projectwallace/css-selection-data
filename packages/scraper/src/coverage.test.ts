@@ -15,6 +15,10 @@ test('summarizes line coverage per stylesheet and in total', () => {
 		covered_lines: 7,
 		uncovered_lines: 3,
 		line_coverage_ratio: 0.7,
+		total_bytes: 53,
+		covered_bytes: 34,
+		uncovered_bytes: 19,
+		byte_coverage_ratio: 34 / 53,
 		stylesheets: [
 			{
 				url: 'https://site.test/one.css',
@@ -22,6 +26,10 @@ test('summarizes line coverage per stylesheet and in total', () => {
 				covered_lines: 4,
 				uncovered_lines: 3,
 				line_coverage_ratio: 4 / 7,
+				total_bytes: 37,
+				covered_bytes: 18,
+				uncovered_bytes: 19,
+				byte_coverage_ratio: 18 / 37,
 			},
 			{
 				url: 'https://site.test/two.css',
@@ -29,17 +37,20 @@ test('summarizes line coverage per stylesheet and in total', () => {
 				covered_lines: 3,
 				uncovered_lines: 0,
 				line_coverage_ratio: 1,
+				total_bytes: 16,
+				covered_bytes: 16,
+				uncovered_bytes: 0,
+				byte_coverage_ratio: 1,
 			},
 		],
 	})
 })
 
-test('does not expose css text, chunks or bytes', () => {
+test('does not expose css text or chunks', () => {
 	const summary = summarize_coverage([
 		{ url: 'https://site.test/one.css', text: full, ranges: [{ start: 0, end: full.length }] },
 	])
 	const text = JSON.stringify(summary)
 	expect(text).not.toContain('chunks')
-	expect(text).not.toContain('bytes')
 	expect(text).not.toContain('margin')
 })
