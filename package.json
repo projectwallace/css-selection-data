@@ -1,5 +1,5 @@
 {
-	"name": "css-selection-data",
+	"name": "@projectwallace/css-selection-data",
 	"private": true,
 	"description": "Scrape CSS selector data from websites and store it",
 	"license": "EUPL-1.2",
