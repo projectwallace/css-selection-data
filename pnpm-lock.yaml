@@ -44,6 +44,12 @@ importers:
 
   packages/scraper:
     dependencies:
+      '@projectwallace/css-analyzer':
+        specifier: ^10.1.0
+        version: 10.1.0
+      '@projectwallace/css-code-coverage':
+        specifier: ^1.0.8
+        version: 1.0.8
       playwright:
         specifier: ^1.65.1
         version: 1.65.1
@@ -593,6 +599,28 @@ packages:
     engines: {node: ^20.19.0 || >=22.12.0}
     cpu: [x64]
     os: [win32]
+
+  '@projectwallace/css-analyzer@10.1.0':
+    resolution: {integrity: sha512-WFbc3rOZx28i6UtZh9vK3qDJEYKS9LoaR7E1dP67+LKFFtoy7MijWolyqjOpInhrdTSscxMzXf1v3zupEMAzig==}
+    engines: {node: '>=22.18.0', pnpm: '>=11.0.0'}
+
+  '@projectwallace/css-code-coverage@1.0.8':
+    resolution: {integrity: sha512-wFLCJnWPn32cB+7KXK+PKRyDs/ute7o4675jhNvNU45ZnZONwYYs31JJ7QnyujpMCMKNyD4/2NTQsUvdwKzfhw==}
+    engines: {node: '>=20', pnpm: '>=11.16.0'}
+    hasBin: true
+
+  '@projectwallace/css-parser@0.19.10':
+    resolution: {integrity: sha512-bRZqS5QOVSYPI8jtDDJwVYdHpMXX+EIMHF2EursYDC/XX7m58zLyEIg3rsRAS94xXHWglazJ7SRRWy5lPoGD8A==}
+    engines: {pnpm: '>=11.0.0'}
+
+  '@projectwallace/css-parser@0.20.1':
+    resolution: {integrity: sha512-l4xpTYqRpn1rnzAbTwIT2bqgvlYWyrWYox217MFXoV8Fv+UcRDuX9ewQywKfCaZZ60E5xpJ49PO3stoD5hzOOw==}
+    engines: {pnpm: '>=11.0.0'}
+
+  '@projectwallace/format-css@3.2.4':
+    resolution: {integrity: sha512-U3ItYYsKndAtv20t/k39CD4R81tgHkkU/cCtXswYwMXMIF1TVa/cBiS5NCWdfvu37Z4QUVX5FP8XnjJoukbwyw==}
+    engines: {node: '>=20.12.0', pnpm: '>=11.0.0'}
+    hasBin: true
 
   '@projectwallace/preset-oxlint@0.0.13':
     resolution: {integrity: sha512-aVyVp2j1qjZEtKKyok2a5WYnArG+Hw1yjL/W0k2Q4sMzUMyt7z9iEg6aR9Nc0gVpknRsZfFRQrKQrZyq5n4pbQ==}
@@ -1539,6 +1567,23 @@ snapshots:
 
   '@oxlint/binding-win32-x64-msvc@1.95.0':
     optional: true
+
+  '@projectwallace/css-analyzer@10.1.0':
+    dependencies:
+      '@projectwallace/css-parser': 0.20.1
+
+  '@projectwallace/css-code-coverage@1.0.8':
+    dependencies:
+      '@projectwallace/css-parser': 0.20.1
+      '@projectwallace/format-css': 3.2.4
+
+  '@projectwallace/css-parser@0.19.10': {}
+
+  '@projectwallace/css-parser@0.20.1': {}
+
+  '@projectwallace/format-css@3.2.4':
+    dependencies:
+      '@projectwallace/css-parser': 0.19.10
 
   '@projectwallace/preset-oxlint@0.0.13(oxlint@1.95.0)':
     dependencies:
