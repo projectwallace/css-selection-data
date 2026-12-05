@@ -1,0 +1,27 @@
+{
+	"compilerOptions": {
+		// Base options:
+		"skipLibCheck": true,
+		"target": "es2024",
+		"verbatimModuleSyntax": true,
+		"moduleDetection": "force",
+
+		// Strictness
+		"strict": true,
+		"noUncheckedIndexedAccess": true,
+
+		// Node-compatible module resolution: relative imports include the `.ts` extension
+		// and `erasableSyntaxOnly` keeps source runnable as-is with Node's type stripping
+		"module": "nodenext",
+		"moduleResolution": "nodenext",
+		"allowImportingTsExtensions": true,
+		"erasableSyntaxOnly": true,
+
+		// Type checking, not transpiling
+		"noEmit": true,
+		"types": ["node"],
+
+		// DOM is for the callbacks that page.evaluate() runs in the browser
+		"lib": ["es2024", "DOM"]
+	}
+}

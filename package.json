@@ -1,0 +1,26 @@
+{
+	"name": "css-selection-data",
+	"private": true,
+	"description": "Scrape CSS selector data from websites and store it",
+	"license": "EUPL-1.2",
+	"author": "Bart Veneman",
+	"repository": {
+		"type": "git",
+		"url": "git+https://github.com/projectwallace/css-selection-data.git"
+	},
+	"type": "module",
+	"scripts": {
+		"test": "pnpm -r --no-bail run test",
+		"check": "pnpm -r --no-bail run check",
+		"lint": "pnpm -r --no-bail run lint",
+		"format": "pnpm -r run format",
+		"knip": "pnpm -r --no-bail run knip",
+		"start": "pnpm -r --no-bail run start",
+		"precommit": "pnpm test --run && pnpm lint && pnpm knip && pnpm check"
+	},
+	"engines": {
+		"node": ">=22.18.0",
+		"pnpm": ">=11.0.0"
+	},
+	"packageManager": "pnpm@11.29.0"
+}

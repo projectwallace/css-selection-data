@@ -1,0 +1,30 @@
+{
+	"name": "@projectwallace/css-selection-scraper",
+	"version": "0.0.0",
+	"private": true,
+	"description": "Scrape the CSS selectors of a webpage",
+	"license": "EUPL-1.2",
+	"author": "Bart Veneman",
+	"type": "module",
+	"exports": "./src/index.ts",
+	"scripts": {
+		"test": "vitest --coverage",
+		"check": "tsc",
+		"lint": "oxlint && oxfmt --check",
+		"format": "oxfmt",
+		"knip": "knip"
+	},
+	"dependencies": {
+		"playwright": "^1.65.1"
+	},
+	"devDependencies": {
+		"@projectwallace/preset-oxlint": "^0.0.13",
+		"@types/node": "^26.6.11",
+		"@vitest/coverage-v8": "^5.1.2",
+		"knip": "^6.49.0",
+		"oxfmt": "^0.80.0",
+		"oxlint": "^1.95.0",
+		"typescript": "^7.0.2",
+		"vitest": "^5.1.2"
+	}
+}
