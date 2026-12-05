@@ -12,9 +12,7 @@ export type ScrapeResult = {
 // CSS coverage is only available in Chromium
 export async function scrape(page: Page, url: string): Promise<ScrapeResult> {
 	await page.coverage.startCSSCoverage()
-	// Playwright's overloaded `page.on()` does not satisfy css-scraper's narrower `PageLike` type,
-	// but works at runtime (css-scraper's own tests cast the same way)
-	const sources = await scrape_css(page as unknown as Parameters<typeof scrape_css>[0], url)
+	const sources = await scrape_css(page, url, { waitUntil: 'networkidle' })
 	const entries = await page.coverage.stopCSSCoverage()
 	const coverage = entries.flatMap(({ url, text, ranges }) =>
 		text === undefined ? [] : [{ url, text, ranges }],

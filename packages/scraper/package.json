@@ -17,7 +17,7 @@
 	"dependencies": {
 		"@projectwallace/css-analyzer": "^10.1.0",
 		"@projectwallace/css-code-coverage": "^1.0.8",
-		"@projectwallace/css-scraper": "^0.1.0",
+		"@projectwallace/css-scraper": "^0.2.1",
 		"playwright": "^1.65.1"
 	},
 	"devDependencies": {
