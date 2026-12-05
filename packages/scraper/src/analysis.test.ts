@@ -25,3 +25,48 @@ test('is plain JSON without locations or sequences', () => {
 	expect(text).not.toContain('"locations"')
 	expect(text).not.toContain('"sequence"')
 })
+
+const rich_css = `@import url(a.css) layer(base);
+@layer base, theme;
+@font-face { font-family: X; src: url(x.woff2) }
+@keyframes spin { from { opacity: 0 } }
+@media (min-width: 10px) { a:hover, #id::before { color: red; animation: spin 1s } }
+@supports (display: grid) { [role="button"] { display: grid } }
+.x { background: url(data:image/png;base64,AAA) }`
+
+test('keeps nested selector results', () => {
+	const { selectors } = summarize_analysis(rich_css) as any
+	expect(selectors.total).toBe(4)
+	expect(selectors.unique['a:hover']).toBe(1)
+	expect(selectors.complexity.summary).toMatchObject({ total: 4 })
+	expect(selectors.pseudo_classes.unique).toEqual({ hover: 1 })
+	expect(selectors.pseudo_elements.unique).toEqual({ before: 1 })
+	expect(selectors.ids.total).toBe(1)
+	expect(selectors.accessibility.total).toBe(1)
+	expect(selectors.keyframes.total).toBe(1)
+})
+
+test('keeps nested at-rule results', () => {
+	const { atrules } = summarize_analysis(rich_css) as any
+	expect(atrules.imports.total).toBe(1)
+	expect(atrules.media.features.unique).toEqual({ 'min-width': 1 })
+	expect(atrules.supports.total).toBe(1)
+	expect(atrules.font_faces.total).toBe(1)
+	expect(atrules.font_faces.items).toEqual([{ 'font-family': 'X', src: 'url(x.woff2)' }])
+	expect(atrules.keyframes.defined).toEqual(['spin'])
+	expect(atrules.keyframes.used).toEqual(['spin'])
+	expect(atrules.layers.defined).toEqual(['base', 'theme'])
+	expect(atrules.complexity.summary).toBeDefined()
+})
+
+test('summarizes specificity', () => {
+	const { specificity } = summarize_analysis(rich_css) as any
+	expect(specificity.summary).toMatchObject({ total: 4, min: [0, 1, 0], max: [1, 0, 1] })
+	expect(specificity.summary.mode).toBeDefined()
+})
+
+test('counts the data URIs', () => {
+	const { stylesheet } = summarize_analysis(rich_css) as any
+	expect(stylesheet.embedded.total).toBe(1)
+	expect(stylesheet.embedded.total_unique).toBe(1)
+})
