@@ -50,6 +50,9 @@ importers:
       '@projectwallace/css-code-coverage':
         specifier: ^1.0.8
         version: 1.0.8
+      '@projectwallace/css-scraper':
+        specifier: ^0.1.0
+        version: 0.1.0
       playwright:
         specifier: ^1.65.1
         version: 1.65.1
@@ -616,6 +619,10 @@ packages:
   '@projectwallace/css-parser@0.20.1':
     resolution: {integrity: sha512-l4xpTYqRpn1rnzAbTwIT2bqgvlYWyrWYox217MFXoV8Fv+UcRDuX9ewQywKfCaZZ60E5xpJ49PO3stoD5hzOOw==}
     engines: {pnpm: '>=11.0.0'}
+
+  '@projectwallace/css-scraper@0.1.0':
+    resolution: {integrity: sha512-r/g6MICZuZOqQljqqKmj7/d9oBok61t3GKIeubGNDmsVHZ/gZXiuMUWGYWmFaesUYU6yY1AlKUUnGX9YVDRxMg==}
+    engines: {node: '>=20.12.0', pnpm: '>=11.0.0'}
 
   '@projectwallace/format-css@3.2.4':
     resolution: {integrity: sha512-U3ItYYsKndAtv20t/k39CD4R81tgHkkU/cCtXswYwMXMIF1TVa/cBiS5NCWdfvu37Z4QUVX5FP8XnjJoukbwyw==}
@@ -1580,6 +1587,8 @@ snapshots:
   '@projectwallace/css-parser@0.19.10': {}
 
   '@projectwallace/css-parser@0.20.1': {}
+
+  '@projectwallace/css-scraper@0.1.0': {}
 
   '@projectwallace/format-css@3.2.4':
     dependencies:

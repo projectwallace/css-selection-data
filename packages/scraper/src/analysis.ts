@@ -6,17 +6,18 @@ import {
 	line_heights,
 	timing_functions,
 } from '@projectwallace/css-analyzer/collectors'
-import { all_collectors } from '@projectwallace/css-analyzer/presets'
+import {
+	all_collectors,
+	type ContextCountResult,
+	type CountResult,
+} from '@projectwallace/css-analyzer/presets'
 
 type Json = string | number | boolean | Json[] | { [key: string]: Json }
 export type AnalysisSummary = { [collector: string]: Json }
 
-type Counts = {
-	total: number
-	total_unique: number
-	unique: Map<string | number, { count: number }>
-	by_context?: Map<string, Counts>
-}
+// Counters only have `by_context` when they were created with `contexts: true`
+type Counts = CountResult<string | number> &
+	Partial<Pick<ContextCountResult<string | number>, 'by_context'>>
 
 function is_counts(value: unknown): value is Counts {
 	return (
