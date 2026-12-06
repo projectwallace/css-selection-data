@@ -1,13 +1,19 @@
-import { scrape, type ScrapeResult } from '@projectwallace/css-selection-scraper'
+import { create_user_agent, scrape, type ScrapeResult } from '@projectwallace/css-selection-scraper'
 import { chromium } from 'playwright'
 
 export async function run(urls: string[]): Promise<ScrapeResult[]> {
 	const browser = await chromium.launch()
 	try {
-		const page = await browser.newPage()
+		const context = await browser.newContext({ userAgent: await create_user_agent(browser) })
+		const page = await context.newPage()
 		const results: ScrapeResult[] = []
 		for (const url of urls) {
-			results.push(await scrape(page, url))
+			const result = await scrape(page, url)
+			if ('skipped' in result) {
+				process.stderr.write(`skipped ${result.url} (${result.skipped})\n`)
+			} else {
+				results.push(result)
+			}
 		}
 		return results
 	} finally {

@@ -17,8 +17,10 @@
 	"dependencies": {
 		"@projectwallace/css-analyzer": "^10.1.0",
 		"@projectwallace/css-code-coverage": "^1.0.8",
+		"@projectwallace/css-parser": "^0.20.1",
 		"@projectwallace/css-scraper": "^0.2.1",
-		"playwright": "^1.65.1"
+		"playwright": "^1.65.1",
+		"robots-parser": "^3.1.2"
 	},
 	"devDependencies": {
 		"@projectwallace/preset-oxlint": "^0.0.13",
