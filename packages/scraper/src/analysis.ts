@@ -32,15 +32,13 @@ function replacer(_: string, value: unknown): unknown {
 	const entries = [...value.unique]
 	// Only numeric counts (sizes, nesting, complexity, ...) have a numeric summary
 	const numeric = entries.length > 0 && entries.every(([item]) => typeof item === 'number')
-	return {
-		...value,
-		...summarize(value),
-		...(numeric && {
-			summary: summarize_frequencies(
-				new Map(entries.map(([item, entry]) => [item as number, entry.count])),
-			),
-		}),
+	const result: { [key: string]: unknown } = Object.assign({}, value, summarize(value))
+	if (numeric) {
+		result.summary = summarize_frequencies(
+			new Map(entries.map(([item, entry]) => [item as number, entry.count])),
+		)
 	}
+	return result
 }
 
 export function summarize_analysis(css: string): AnalysisSummary {
