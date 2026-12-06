@@ -12,6 +12,17 @@ test('lowercases values with the analyzer normalize option', () => {
 	expect(colors.by_context.color.total).toBe(3)
 })
 
+test('summarizes numeric counts', () => {
+	const { rules } = summarize_analysis(css) as any
+	expect(rules.nesting.unique).toEqual({ '0': { count: 2 }, '1': { count: 1 } })
+	expect(rules.nesting.summary).toMatchObject({ total: 3, min: 0, max: 1, sum: 1 })
+})
+
+test('adds uniqueness ratio to counts', () => {
+	const { colors } = summarize_analysis(css) as any
+	expect(colors.uniqueness_ratio).toBeCloseTo(2 / 3)
+})
+
 test('is plain JSON without locations or sequences', () => {
 	const analysis = summarize_analysis(css)
 	expect(JSON.parse(JSON.stringify(analysis))).toEqual(analysis)
@@ -57,4 +68,10 @@ test('counts the data URIs', () => {
 	const { stylesheet } = summarize_analysis(rich_css) as any
 	expect(stylesheet.embedded.total).toBe(1)
 	expect(stylesheet.embedded.total_unique).toBe(1)
+})
+
+test('summarizes specificity', () => {
+	const { specificity } = summarize_analysis(rich_css) as any
+	expect(specificity.summary).toMatchObject({ total: 4, min: [0, 1, 0], max: [1, 0, 1] })
+	expect(specificity.summary.mode).toBeDefined()
 })
