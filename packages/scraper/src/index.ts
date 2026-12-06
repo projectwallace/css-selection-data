@@ -1,5 +1,5 @@
 import { scrape_css } from '@projectwallace/css-scraper'
-import type { Page } from 'playwright'
+import type { Page, Route } from 'playwright'
 import { summarize_analysis, type AnalysisSummary } from './analysis.ts'
 import { summarize_coverage, type CoverageSummary } from './coverage.ts'
 
@@ -9,10 +9,22 @@ export type ScrapeResult = {
 	coverage: CoverageSummary
 }
 
+// Resources that don't affect the CSS we analyze
+const SKIPPED_RESOURCE_TYPES = new Set(['image', 'media', 'font'])
+
+function skip_heavy_resources(route: Route) {
+	return SKIPPED_RESOURCE_TYPES.has(route.request().resourceType())
+		? route.abort()
+		: route.fallback()
+}
+
 // CSS coverage is only available in Chromium
 export async function scrape(page: Page, url: string): Promise<ScrapeResult> {
+	await page.route('**/*', skip_heavy_resources)
 	await page.coverage.startCSSCoverage()
-	const sources = await scrape_css(page, url, { waitUntil: 'networkidle' })
+	const sources = await scrape_css(page, url, { waitUntil: 'networkidle' }).finally(() =>
+		page.unroute('**/*', skip_heavy_resources),
+	)
 	const entries = await page.coverage.stopCSSCoverage()
 	const coverage = entries.flatMap(({ url, text, ranges }) =>
 		text === undefined ? [] : [{ url, text, ranges }],
