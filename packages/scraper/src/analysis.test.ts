@@ -6,7 +6,7 @@ const css =
 
 test('lowercases values with the analyzer normalize option', () => {
 	const { colors } = summarize_analysis(css) as any
-	expect(colors.unique).toEqual({ red: { count: 2 }, '#fff': { count: 1 } })
+	expect(colors.unique).toEqual({ red: 2, '#fff': 1 })
 	expect(colors.total).toBe(3)
 	expect(colors.total_unique).toBe(2)
 	expect(colors.by_context.color.total).toBe(3)
@@ -14,7 +14,7 @@ test('lowercases values with the analyzer normalize option', () => {
 
 test('summarizes numeric counts', () => {
 	const { rules } = summarize_analysis(css) as any
-	expect(rules.nesting.unique).toEqual({ '0': { count: 2 }, '1': { count: 1 } })
+	expect(rules.nesting.unique).toEqual({ '0': 2, '1': 1 })
 	expect(rules.nesting.summary).toMatchObject({ total: 3, min: 0, max: 1, sum: 1 })
 })
 
@@ -42,10 +42,10 @@ const rich_css = `@import url(a.css) layer(base);
 test('keeps nested selector results', () => {
 	const { selectors } = summarize_analysis(rich_css) as any
 	expect(selectors.total).toBe(4)
-	expect(selectors.unique['a:hover']).toEqual({ count: 1 })
+	expect(selectors.unique['a:hover']).toBe(1)
 	expect(selectors.complexity.total).toBe(4)
-	expect(selectors.pseudo_classes.unique).toEqual({ hover: { count: 1 } })
-	expect(selectors.pseudo_elements.unique).toEqual({ before: { count: 1 } })
+	expect(selectors.pseudo_classes.unique).toEqual({ hover: 1 })
+	expect(selectors.pseudo_elements.unique).toEqual({ before: 1 })
 	expect(selectors.ids.total).toBe(1)
 	expect(selectors.accessibility.total).toBe(1)
 	expect(selectors.keyframes.total).toBe(1)
@@ -54,7 +54,7 @@ test('keeps nested selector results', () => {
 test('keeps nested at-rule results', () => {
 	const { atrules } = summarize_analysis(rich_css) as any
 	expect(atrules.imports.total).toBe(1)
-	expect(atrules.media.features.unique).toEqual({ 'min-width': { count: 1 } })
+	expect(atrules.media.features.unique).toEqual({ 'min-width': 1 })
 	expect(atrules.supports.total).toBe(1)
 	expect(atrules.font_faces.total).toBe(1)
 	expect(atrules.font_faces.items).toEqual([{ 'font-family': 'X', src: 'url(x.woff2)' }])
