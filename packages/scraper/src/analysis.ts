@@ -13,7 +13,12 @@ type Json = string | number | boolean | null | Json[] | { [key: string]: Json }
 export type AnalysisSummary = { [collector: string]: Json }
 
 function is_counts(value: unknown): value is CountResult<string | number> {
-	return typeof value === 'object' && value !== null && 'unique' in value && 'total_unique' in value
+	return (
+		typeof value === 'object' &&
+		value !== null &&
+		Object.hasOwn(value, 'unique') &&
+		Object.hasOwn(value, 'total_unique')
+	)
 }
 
 // Results hold Maps, which JSON.stringify drops, and no summaries, so add those here
