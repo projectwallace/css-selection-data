@@ -10,7 +10,16 @@ export type ScrapeResult = {
 }
 
 // Resources that don't affect the CSS we analyze
-const SKIPPED_RESOURCE_TYPES = new Set(['image', 'media', 'font'])
+const SKIPPED_RESOURCE_TYPES = new Set([
+	'image',
+	'media',
+	'font',
+	'texttrack',
+	'manifest',
+	'ping',
+	'cspviolationreport',
+	'prefetch',
+])
 
 function skip_heavy_resources(route: Route) {
 	return SKIPPED_RESOURCE_TYPES.has(route.request().resourceType())
