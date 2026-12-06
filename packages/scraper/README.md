@@ -2,7 +2,7 @@
 
 Scrapes the CSS of a page with Playwright and returns summaries of it:
 
-- `analysis`: [css-analyzer](https://github.com/projectwallace/css-analyzer) counts per collector (`total`, `total_unique`, `uniqueness_ratio`, `unique` value counts, plus a `summary` for numeric counts and for specificity), including nested results such as `selectors.complexity` and `atrules.media`. Values are lowercased with the analyzer's `normalize` option. No locations or sequences.
+- `analysis`: [css-analyzer](https://github.com/projectwallace/css-analyzer) results per collector as plain JSON (the analyzer's `Map`s become objects; `unique` maps each value to its count) with `total`, `total_unique`, `uniqueness_ratio`, plus a `summary` for numeric counts and for specificity, including nested results such as `selectors.complexity` and `atrules.media`. Values are lowercased with the analyzer's `normalize` option. No locations or sequences.
 - `coverage`: [css-code-coverage](https://github.com/projectwallace/css-code-coverage) line and byte coverage, for the whole page and per stylesheet. These are measured on prettified CSS, so bytes are not the shipped file size.
 
 The CSS itself is collected with [css-scraper](https://github.com/projectwallace/css-scraper).

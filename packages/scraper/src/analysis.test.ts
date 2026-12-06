@@ -18,6 +18,11 @@ test('summarizes numeric counts', () => {
 	expect(rules.nesting.summary).toMatchObject({ total: 3, min: 0, max: 1, sum: 1 })
 })
 
+test('adds uniqueness ratio to counts', () => {
+	const { colors } = summarize_analysis(css) as any
+	expect(colors.uniqueness_ratio).toBeCloseTo(2 / 3)
+})
+
 test('is plain JSON without locations or sequences', () => {
 	const analysis = summarize_analysis(css)
 	expect(JSON.parse(JSON.stringify(analysis))).toEqual(analysis)
@@ -38,7 +43,7 @@ test('keeps nested selector results', () => {
 	const { selectors } = summarize_analysis(rich_css) as any
 	expect(selectors.total).toBe(4)
 	expect(selectors.unique['a:hover']).toBe(1)
-	expect(selectors.complexity.summary).toMatchObject({ total: 4 })
+	expect(selectors.complexity.total).toBe(4)
 	expect(selectors.pseudo_classes.unique).toEqual({ hover: 1 })
 	expect(selectors.pseudo_elements.unique).toEqual({ before: 1 })
 	expect(selectors.ids.total).toBe(1)
@@ -56,17 +61,17 @@ test('keeps nested at-rule results', () => {
 	expect(atrules.keyframes.defined).toEqual(['spin'])
 	expect(atrules.keyframes.used).toEqual(['spin'])
 	expect(atrules.layers.defined).toEqual(['base', 'theme'])
-	expect(atrules.complexity.summary).toBeDefined()
-})
-
-test('summarizes specificity', () => {
-	const { specificity } = summarize_analysis(rich_css) as any
-	expect(specificity.summary).toMatchObject({ total: 4, min: [0, 1, 0], max: [1, 0, 1] })
-	expect(specificity.summary.mode).toBeDefined()
+	expect(atrules.complexity.total).toBeGreaterThan(0)
 })
 
 test('counts the data URIs', () => {
 	const { stylesheet } = summarize_analysis(rich_css) as any
 	expect(stylesheet.embedded.total).toBe(1)
 	expect(stylesheet.embedded.total_unique).toBe(1)
+})
+
+test('summarizes specificity', () => {
+	const { specificity } = summarize_analysis(rich_css) as any
+	expect(specificity.summary).toMatchObject({ total: 4, min: [0, 1, 0], max: [1, 0, 1] })
+	expect(specificity.summary.mode).toBeDefined()
 })
