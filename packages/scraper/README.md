@@ -2,7 +2,7 @@
 
 Scrapes the CSS of a page with Playwright and returns summaries of it:
 
-- `analysis`: [css-analyzer](https://github.com/projectwallace/css-analyzer) counts per collector (`total`, `total_unique`, `uniqueness_ratio`, `unique` value counts, plus a `summary` for numeric counts and for specificity), including nested results such as `selectors.complexity` and `atrules.media`. Values are lowercased with the analyzer's `normalize` option. No locations or sequences.
+- `analysis`: [css-analyzer](https://github.com/projectwallace/css-analyzer) results per collector as plain JSON (the analyzer's `Map`s become objects, e.g. `unique: { red: { count: 3 } }`), including nested results such as `selectors.complexity` and `atrules.media`. Values are lowercased with the analyzer's `normalize` option. No locations or sequences.
 - `coverage`: [css-code-coverage](https://github.com/projectwallace/css-code-coverage) line and byte coverage, for the whole page and per stylesheet. These are measured on prettified CSS, so bytes are not the shipped file size.
 
 The CSS itself is collected with [css-scraper](https://github.com/projectwallace/css-scraper).
@@ -18,7 +18,7 @@ const page = await browser.newPage()
 const result = await scrape(page, 'https://example.com')
 await browser.close()
 
-result.analysis.colors.unique // { red: 3, '#fff': 1 }
+result.analysis.colors.unique // { red: { count: 3 }, '#fff': { count: 1 } }
 result.coverage.line_coverage_ratio // 0.57
 result.coverage.stylesheets // [{ url, total_lines, covered_lines, ... }]
 ```

@@ -27,7 +27,10 @@ test('scrapes analysis and coverage of a page', { timeout: 15_000 }, async () =>
 		])
 		expect(result.coverage.covered_lines).toBeGreaterThan(0)
 		expect(result.coverage.covered_lines).toBeLessThan(result.coverage.total_lines)
-		expect(result.analysis.colors).toMatchObject({ total: 2, unique: { red: 1, blue: 1 } })
+		expect(result.analysis.colors).toMatchObject({
+			total: 2,
+			unique: { red: { count: 1 }, blue: { count: 1 } },
+		})
 	} finally {
 		await browser.close()
 	}
