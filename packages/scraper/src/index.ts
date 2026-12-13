@@ -17,6 +17,10 @@ export type SkippedResult = {
 	skipped: 'robots.txt' | 'robots-meta'
 }
 
+export function is_skipped(result: ScrapeResult | SkippedResult): result is SkippedResult {
+	return Object.hasOwn(result, 'skipped')
+}
+
 // CSS coverage is only available in Chromium. The page must use the user agent from create_user_agent().
 export async function scrape(page: Page, url: string): Promise<ScrapeResult | SkippedResult> {
 	const user_agent = await page.evaluate(() => navigator.userAgent)

@@ -4,7 +4,7 @@ import robots_parser from 'robots-parser'
 
 // Only letters, `_` and `-`: that is all a robots.txt product token can contain
 export const BOT_NAME = 'ProjectWallaceCssSelectionScraper'
-const BOT_VERSION = '1.0'
+const BOT_VERSION = '0.1'
 const BOT_INFO_URL = 'https://www.projectwallace.com/docs/css-selection-scraper'
 
 // The browser's own user agent (so it is not blocked as an unknown client) with our details appended

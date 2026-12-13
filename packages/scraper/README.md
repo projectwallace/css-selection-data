@@ -11,7 +11,7 @@ The CSS itself is collected with [css-scraper](https://github.com/projectwallace
 
 ```ts
 import { chromium } from 'playwright'
-import { create_user_agent, scrape } from '@projectwallace/css-selection-scraper'
+import { create_user_agent, is_skipped, scrape } from '@projectwallace/css-selection-scraper'
 
 const browser = await chromium.launch()
 // The page must use our user agent: scrape() throws without it
@@ -20,7 +20,7 @@ const page = await context.newPage()
 const result = await scrape(page, 'https://example.com')
 await browser.close()
 
-if ('skipped' in result) {
+if (is_skipped(result)) {
 	result.skipped // 'robots.txt' | 'robots-meta'
 } else {
 	result.analysis.colors.unique // { red: 3, '#fff': 1 }
@@ -43,7 +43,7 @@ A URL is skipped, and `scrape()` returns `{ url, skipped }` instead of data, whe
 `create_user_agent(browser)` returns the browser's own user agent (so sites don't block an unknown client), with `HeadlessChrome` changed to `Chrome` and our details appended:
 
 ```
-Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36 ProjectWallaceCssSelectionScraper/1.0 (+https://www.projectwallace.com/docs/css-selection-scraper)
+Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36 ProjectWallaceCssSelectionScraper/0.1 (+https://www.projectwallace.com/docs/css-selection-scraper)
 ```
 
 ### Docs page for projectwallace.com
@@ -54,7 +54,7 @@ Ready to paste as `/docs/css-selection-scraper`, in the style of [/docs/css-scra
 >
 > **Purpose**: This bot loads public-facing pages in a real browser (Chromium) and analyzes their CSS to generate statistics for https://www.projectwallace.com. It does not log in, submit forms or interact with the page.
 >
-> **User-Agent string**: the user agent of the Chromium that is used, followed by `ProjectWallaceCssSelectionScraper/1.0 (+https://www.projectwallace.com/docs/css-selection-scraper)`
+> **User-Agent string**: the user agent of the Chromium that is used, followed by `ProjectWallaceCssSelectionScraper/0.1 (+https://www.projectwallace.com/docs/css-selection-scraper)`
 >
 > **Behavior**: loads the page with JavaScript enabled and reads its stylesheets, `<style>` tags, inline styles and CSS code coverage. HTTP GET only.
 >

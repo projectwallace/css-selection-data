@@ -1,7 +1,8 @@
+import { Hono } from 'hono'
 import { chromium, type Browser, type Page } from 'playwright'
 import { afterAll, beforeAll, expect, test } from 'vitest'
 import { BOT_NAME, create_user_agent, scrape, type ScrapeResult } from './index.ts'
-import { start_server, type Route } from './test-server.ts'
+import { start_server } from './test-server.ts'
 
 let browser: Browser
 let page: Page
@@ -14,18 +15,18 @@ beforeAll(async () => {
 })
 afterAll(() => browser.close())
 
-function html(body: string): Route {
-	return { type: 'text/html', body }
-}
-function robots_txt(body: string): Route {
-	return { type: 'text/plain', body }
-}
 const page_html =
 	'<link rel="stylesheet" href="/app.css"><style>\np { margin: 0 }\n.never { margin: 1px }\n</style><a>x</a><p>y</p>'
-const css: Route = { type: 'text/css', body: 'a { COLOR: RED }\n.unused {\n\tcolor: blue;\n}\n' }
+const css = 'a { COLOR: RED }\n.unused {\n\tcolor: blue;\n}\n'
+
+function site(html: string) {
+	return new Hono()
+		.get('/', (c) => c.html(html))
+		.get('/app.css', (c) => c.body(css, 200, { 'content-type': 'text/css' }))
+}
 
 test('scrapes analysis and coverage of a page', { timeout: 15_000 }, async () => {
-	const server = await start_server({ '/': html(page_html), '/app.css': css })
+	const server = await start_server(site(page_html))
 	try {
 		const result = (await scrape(page, `${server.origin}/`)) as ScrapeResult
 
@@ -47,11 +48,9 @@ test('scrapes analysis and coverage of a page', { timeout: 15_000 }, async () =>
 })
 
 test('skips a page that robots.txt disallows without requesting it', async () => {
-	const server = await start_server({
-		'/robots.txt': robots_txt(`User-agent: ${BOT_NAME}\nDisallow: /`),
-		'/': html(page_html),
-		'/app.css': css,
-	})
+	const server = await start_server(
+		site(page_html).get('/robots.txt', (c) => c.text(`User-agent: ${BOT_NAME}\nDisallow: /`)),
+	)
 	try {
 		expect(await scrape(page, `${server.origin}/`)).toEqual({
 			url: `${server.origin}/`,
@@ -68,7 +67,7 @@ test.each([
 	['<meta name="robots" content="none">'],
 	[`<meta name="${BOT_NAME.toLowerCase()}" content="noindex">`],
 ])('skips a page with %s', async (meta) => {
-	const server = await start_server({ '/': html(`${meta}${page_html}`), '/app.css': css })
+	const server = await start_server(site(`${meta}${page_html}`))
 	try {
 		expect(await scrape(page, `${server.origin}/`)).toEqual({
 			url: `${server.origin}/`,
@@ -81,7 +80,7 @@ test.each([
 
 test('still scrapes with a meta tag that does not disallow us', async () => {
 	const meta = '<meta name="robots" content="nofollow"><meta name="googlebot" content="noindex">'
-	const server = await start_server({ '/': html(`${meta}${page_html}`), '/app.css': css })
+	const server = await start_server(site(`${meta}${page_html}`))
 	try {
 		const result = await scrape(page, `${server.origin}/`)
 		expect(result).toHaveProperty('analysis')

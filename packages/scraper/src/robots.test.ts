@@ -1,7 +1,10 @@
+import { Hono, type Handler } from 'hono'
+import type { ContentfulStatusCode } from 'hono/utils/http-status'
+import { setTimeout } from 'node:timers/promises'
 import { chromium, type Browser, type Page } from 'playwright'
 import { afterAll, beforeAll, expect, test } from 'vitest'
 import { BOT_NAME, create_user_agent, is_allowed_by_robots_txt } from './robots.ts'
-import { start_server, type Route } from './test-server.ts'
+import { start_server } from './test-server.ts'
 
 let browser: Browser
 let page: Page
@@ -14,8 +17,12 @@ beforeAll(async () => {
 })
 afterAll(() => browser.close())
 
-async function allowed(robots: Route | undefined, path = '/page') {
-	const server = await start_server(robots ? { '/robots.txt': robots } : {})
+async function allowed(robots?: Handler, path = '/page') {
+	const app = new Hono()
+	if (robots) {
+		app.get('/robots.txt', robots)
+	}
+	const server = await start_server(app)
 	try {
 		return await is_allowed_by_robots_txt(page, server.origin + path)
 	} finally {
@@ -23,8 +30,8 @@ async function allowed(robots: Route | undefined, path = '/page') {
 	}
 }
 
-function text(body: string, status?: number): Route {
-	return { type: 'text/plain', body, status }
+function text(body: string, status: ContentfulStatusCode = 200): Handler {
+	return (c) => c.text(body, status)
 }
 
 test('user agent is the browser agent with our details appended', () => {
@@ -32,7 +39,7 @@ test('user agent is the browser agent with our details appended', () => {
 	expect(user_agent).not.toContain('Headless')
 	expect(user_agent).toMatch(
 		new RegExp(
-			`${BOT_NAME}/1\\.0 \\(\\+https://www\\.projectwallace\\.com/docs/css-selection-scraper\\)$`,
+			`${BOT_NAME}/0\\.1 \\(\\+https://www\\.projectwallace\\.com/docs/css-selection-scraper\\)$`,
 		),
 	)
 })
@@ -67,7 +74,12 @@ test('rules for other bots are ignored', async () => {
 test('allows when robots.txt is missing, fails or times out', async () => {
 	expect(await allowed(undefined)).toBe(true)
 	expect(await allowed(text('User-agent: *\nDisallow: /', 500))).toBe(true)
-	expect(await allowed({ ...text('User-agent: *\nDisallow: /'), delay: 11_000 })).toBe(true)
+	expect(
+		await allowed(async (c) => {
+			await setTimeout(11_000)
+			return c.text('User-agent: *\nDisallow: /')
+		}),
+	).toBe(true)
 }, 20_000)
 
 test('allows when the server is unreachable', async () => {
@@ -79,7 +91,7 @@ test('allows URLs that have no robots.txt', async () => {
 })
 
 test('requests robots.txt with our user agent', async () => {
-	const server = await start_server({ '/robots.txt': text('') })
+	const server = await start_server(new Hono().get('/robots.txt', text('')))
 	try {
 		await is_allowed_by_robots_txt(page, `${server.origin}/page`)
 		expect(server.requests).toEqual([{ path: '/robots.txt', user_agent }])
