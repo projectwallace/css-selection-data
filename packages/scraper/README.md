@@ -43,7 +43,7 @@ A URL is skipped, and `scrape()` returns `{ url, skipped }` instead of data, whe
 `create_user_agent(browser)` returns the browser's own user agent (so sites don't block an unknown client), with `HeadlessChrome` changed to `Chrome` and our details appended:
 
 ```
-Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36 ProjectWallaceCssSelectionScraper/0.1 (+https://www.projectwallace.com/docs/css-selection-scraper)
+Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.8127.88 Safari/537.36 ProjectWallaceCssSelectionScraper/0.1 (+https://www.projectwallace.com/docs/css-selection-scraper)
 ```
 
 ### Docs page for projectwallace.com

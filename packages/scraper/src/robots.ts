@@ -7,7 +7,11 @@ export const BOT_NAME = 'ProjectWallaceCssSelectionScraper'
 const BOT_VERSION = '0.1'
 const BOT_INFO_URL = 'https://www.projectwallace.com/docs/css-selection-scraper'
 
-// The browser's own user agent (so it is not blocked as an unknown client) with our details appended
+// The browser's own user agent (so it is not blocked as an unknown client) with our details appended.
+// The platform and Chrome version depend on the OS and the installed browser. For example, from
+//   Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/158.0.8127.88 Safari/537.36
+// this returns
+//   Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.8127.88 Safari/537.36 ProjectWallaceCssSelectionScraper/0.1 (+https://www.projectwallace.com/docs/css-selection-scraper)
 export async function create_user_agent(browser: Browser): Promise<string> {
 	const context = await browser.newContext()
 	try {
