@@ -160,3 +160,6 @@ vite.config.ts.timestamp-*
 .DS_Store
 .vscode
 .claude
+
+# Output of the runner (--out ./data)
+data/
