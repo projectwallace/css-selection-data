@@ -25,6 +25,7 @@ Builds the list of origins in `<dir>`, from the [Chrome UX Report](https://alman
 
 - `--out <dir>`: where the list is kept (default `./data`)
 - `--max-rank <n>`: only origins in the top `n` (default 100000)
+- The order of the list is the rank, which is only a bucket (1000, 5000, ...). Sites with the same rank keep the order of the CSV file, which is the order they are scraped in. Run `list` again to fill in that order for a list made before.
 - `--source <url|file>`: where to read the list from, a (gzipped) CSV
 - The download is cached per month in `<dir>/cache`. Running `list` again changes nothing; raising `--max-rank` or a new month only adds the new origins, existing progress stays. A download that is not a valid list is rejected and leaves the list untouched.
 

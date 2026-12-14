@@ -1,11 +1,12 @@
-import type { QueueStats, Site, SiteMeta } from '../types.ts'
+import type { ListEntry, QueueStats, Site, SiteMeta } from '../types.ts'
 import { transaction, type Db } from './db.ts'
 
 export const MAX_ATTEMPTS = 3
 
 export interface SiteQueue {
-	// Adds origins that are not known yet. Existing rows and their progress stay untouched. Returns how many were added.
-	upsert(rows: Site[]): number
+	// Adds origins that are not known yet. Existing rows and their progress stay untouched, apart from a missing
+	// position in the list file, which is filled in. Returns how many were added.
+	upsert(rows: ListEntry[]): number
 	// Hands out the next site and marks it as claimed (one attempt used), or undefined when nothing is left
 	claim(): Site | undefined
 	// Stores the result of a claimed site
@@ -14,7 +15,7 @@ export interface SiteQueue {
 	release(origin: string, options: { refund: boolean }): void
 	// Fills in the result of a site whose folder is on disk but whose row never got updated
 	adopt(meta: SiteMeta): boolean
-	// The sites on the list by rank, then origin. All of them without a limit.
+	// The sites on the list by rank, then their place in the list file. All of them without a limit.
 	list(limit?: number): Site[]
 	stats(): QueueStats
 }
@@ -34,16 +35,22 @@ export function create_queue(db: Db, options: QueueOptions): SiteQueue {
 	const now = options.now ?? Date.now
 	const owner = options.owner ?? String(process.pid)
 
-	const insert = db.prepare('INSERT OR IGNORE INTO sites (origin, rank) VALUES (?, ?)')
-	const select_list = db.prepare('SELECT origin, rank FROM sites ORDER BY rank, origin LIMIT ?')
+	const insert = db.prepare(
+		`INSERT INTO sites (origin, rank, position) VALUES (?, ?, ?)
+		ON CONFLICT (origin) DO UPDATE SET position = excluded.position WHERE sites.position IS NULL`,
+	)
+	const count = db.prepare('SELECT COUNT(*) AS n FROM sites')
+	const select_list = db.prepare(
+		'SELECT origin, rank FROM sites ORDER BY rank, position, origin LIMIT ?',
+	)
 	const select_pending = db.prepare(
-		"SELECT origin, rank FROM sites WHERE status = 'pending' ORDER BY rank, origin LIMIT 1",
+		"SELECT origin, rank FROM sites WHERE status = 'pending' ORDER BY rank, position, origin LIMIT 1",
 	)
 	const select_retry = db.prepare(
-		"SELECT origin, rank FROM sites WHERE status = 'failed' AND attempts < ? AND claimed_at < ? ORDER BY rank, origin LIMIT 1",
+		"SELECT origin, rank FROM sites WHERE status = 'failed' AND attempts < ? AND claimed_at < ? ORDER BY rank, position, origin LIMIT 1",
 	)
 	const select_expired = db.prepare(
-		"SELECT origin, rank FROM sites WHERE status = 'claimed' AND attempts < ? AND claimed_at < ? ORDER BY rank, origin LIMIT 1",
+		"SELECT origin, rank FROM sites WHERE status = 'claimed' AND attempts < ? AND claimed_at < ? ORDER BY rank, position, origin LIMIT 1",
 	)
 	const fail_exhausted = db.prepare(
 		"UPDATE sites SET status = 'failed', error = 'abandoned: claim expired after the last attempt' WHERE status = 'claimed' AND attempts >= ? AND claimed_at < ?",

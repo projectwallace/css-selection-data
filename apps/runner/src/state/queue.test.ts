@@ -165,6 +165,53 @@ test('lists the sites by rank, then origin, optionally limited', () => {
 	])
 })
 
+test('hands out sites with the same rank in the order of the list file, not alphabetical', () => {
+	const q = queue()
+	q.upsert([
+		{ origin: 'https://z.test', rank: 1000, position: 1 },
+		{ origin: 'https://a.test', rank: 1000, position: 2 },
+		{ origin: 'https://first.test', rank: 500, position: 3 },
+	])
+	expect(q.list().map((site) => site.origin)).toEqual([
+		'https://first.test',
+		'https://z.test',
+		'https://a.test',
+	])
+	expect([q.claim()?.origin, q.claim()?.origin, q.claim()?.origin]).toEqual([
+		'https://first.test',
+		'https://z.test',
+		'https://a.test',
+	])
+})
+
+test('fills in a missing position later, without counting it as a new site', () => {
+	const q = queue()
+	q.upsert(rows)
+	expect(
+		q.upsert([
+			{ origin: 'https://c.test', rank: 1000, position: 1 },
+			{ origin: 'https://a.test', rank: 1000, position: 2 },
+		]),
+	).toBe(0)
+	expect(
+		q
+			.list()
+			.map((site) => site.origin)
+			.slice(0, 2),
+	).toEqual(['https://c.test', 'https://a.test'])
+	// A position that is there stays
+	q.upsert([
+		{ origin: 'https://c.test', rank: 1000, position: 99 },
+		{ origin: 'https://a.test', rank: 1000, position: 0 },
+	])
+	expect(
+		q
+			.list()
+			.map((site) => site.origin)
+			.slice(0, 2),
+	).toEqual(['https://c.test', 'https://a.test'])
+})
+
 test('stats report the median duration of successful scrapes', () => {
 	const q = queue()
 	q.upsert([...rows])
