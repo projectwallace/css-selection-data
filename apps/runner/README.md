@@ -23,6 +23,7 @@ pnpm start crawl --out ./data   # long running: scrape the list
 
 Builds the list of origins in `<dir>`, from the [Chrome UX Report](https://almanac.httparchive.org/en/2025/methodology#chrome-ux-report) top list: a monthly CSV with the columns `origin,rank` (`rank` is a bucket: 1000, 5000, 10000, ...). Only the homepage of every origin is scraped, so `example.com` and `www.example.com` are separate sites.
 
+- `--out <dir>`: where the list and everything else is kept (default `./data`, which is in `.gitignore`)
 - `--max-rank <n>`: only origins in the top `n` (default 100000)
 - `--source <url|file>`: where to read the list from, a (gzipped) CSV
 - The download is cached per month in `<dir>/cache`. Running `list` again changes nothing; raising `--max-rank` or a new month only adds the new origins, existing progress stays. A download that is not a valid list is rejected and leaves the list untouched.

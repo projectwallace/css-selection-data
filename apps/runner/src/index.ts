@@ -5,6 +5,8 @@ import { list_command } from './commands/list.ts'
 import { urls_command } from './commands/urls.ts'
 import { DEFAULT_SOURCE } from './list/crux.ts'
 
+const DEFAULT_OUT = './data'
+
 const USAGE = `Usage:
   list  --out <dir> [--max-rank 100000] [--source <url|file>]
         Build or extend the list of sites in <dir>. Safe to run again.

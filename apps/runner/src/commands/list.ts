@@ -1,4 +1,4 @@
-import { mkdir } from 'node:fs/promises'
+import { access, mkdir } from 'node:fs/promises'
 import { join } from 'node:path'
 import { load_list } from '../list/crux.ts'
 import { open_db } from '../state/db.ts'
@@ -29,6 +29,31 @@ export async function list_command(options: ListOptions): Promise<void> {
 		options.log(
 			`${accepted} origins in range (${file}), ${added} new, ${queue.stats().total} in total`,
 		)
+	} finally {
+		db.close()
+	}
+}
+
+export type ViewOptions = {
+	out: string
+	limit?: number | undefined
+	write: (text: string) => void
+	log: (message: string) => void
+}
+
+// Prints the sites on the list, one `rank<TAB>origin` per line, by rank
+export async function view_command(options: ViewOptions): Promise<void> {
+	const path = join(options.out, 'state.sqlite')
+	// Opening a database that is not there would create an empty one
+	await access(path).catch(() => {
+		throw new Error(`No list in ${options.out}: run \`list\` first`)
+	})
+	const db = open_db(path)
+	try {
+		const queue = create_queue(db)
+		const sites = queue.list(options.limit)
+		options.write(sites.map((site) => `${site.rank}\t${site.origin}\n`).join(''))
+		options.log(`Showing ${sites.length} of ${queue.stats().total} sites`)
 	} finally {
 		db.close()
 	}
