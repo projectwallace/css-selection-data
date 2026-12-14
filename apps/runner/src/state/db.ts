@@ -6,7 +6,6 @@ CREATE TABLE IF NOT EXISTS sites (
 	origin TEXT PRIMARY KEY,
 	rank INTEGER NOT NULL,
 	position INTEGER,
-	-- The columns below are for working down the list and keeping the results of every site
 	status TEXT NOT NULL DEFAULT 'pending',
 	attempts INTEGER NOT NULL DEFAULT 0,
 	claimed_at INTEGER,

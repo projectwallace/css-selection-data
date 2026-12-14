@@ -30,7 +30,7 @@ afterEach(async () => {
 })
 
 function queue() {
-	return create_queue(db)
+	return create_queue(db, { lease_ms: 60_000, retry_before: Infinity })
 }
 
 test('keeps origins within the max rank', async () => {

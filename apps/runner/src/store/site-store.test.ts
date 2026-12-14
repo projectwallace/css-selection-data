@@ -1,0 +1,133 @@
+import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, beforeEach, expect, test } from 'vitest'
+import type { Outcome, SiteMeta } from '../types.ts'
+import { create_site_store } from './site-store.ts'
+
+let out: string
+beforeEach(async () => {
+	out = await mkdtemp(join(tmpdir(), 'site-store-'))
+})
+afterEach(() => rm(out, { recursive: true, force: true }))
+
+function meta(overrides: Partial<SiteMeta> = {}): SiteMeta {
+	return {
+		origin: 'https://example.com',
+		rank: 1000,
+		status: 'success',
+		http_status: 200,
+		duration_ms: 5,
+		scraped_at: '2026-01-01T00:00:00.000Z',
+		css_bytes: 10,
+		stylesheet_count: 2,
+		line_coverage_ratio: 0.5,
+		byte_coverage_ratio: 0.5,
+		folder: 'sites/example.com',
+		...overrides,
+	}
+}
+
+const success: Outcome = {
+	meta: meta(),
+	files: {
+		sources: [
+			{ type: 'style', url: 'https://example.com/', css: 'a{color:red}' },
+			{
+				type: 'link',
+				url: 'https://example.com/a.css',
+				href: 'https://example.com/a.css',
+				rel: 'stylesheet',
+				css: 'p{margin:0}',
+			},
+		],
+		result_json: '{"analysis":{},"coverage":{}}',
+	},
+}
+
+test('writes css, sources, result and meta files', async () => {
+	await create_site_store(out).write(success)
+	const folder = join(out, 'sites/example.com')
+	expect((await readdir(folder)).toSorted()).toEqual([
+		'1.css',
+		'2.css',
+		'meta.json',
+		'result.json',
+		'sources.json',
+	])
+	expect(await readFile(join(folder, '1.css'), 'utf8')).toBe('a{color:red}')
+	expect(JSON.parse(await readFile(join(folder, 'sources.json'), 'utf8'))).toEqual([
+		{ file: '1.css', type: 'style', url: 'https://example.com/' },
+		{
+			file: '2.css',
+			type: 'link',
+			url: 'https://example.com/a.css',
+			href: 'https://example.com/a.css',
+			rel: 'stylesheet',
+		},
+	])
+	expect(JSON.parse(await readFile(join(folder, 'meta.json'), 'utf8'))).toEqual(success.meta)
+})
+
+test('a skipped site only gets a meta.json', async () => {
+	await create_site_store(out).write({
+		meta: meta({ status: 'skipped', skip_reason: 'robots.txt' }),
+	})
+	expect(await readdir(join(out, 'sites/example.com'))).toEqual(['meta.json'])
+})
+
+test('a second write replaces the folder without leaving anything behind', async () => {
+	const store = create_site_store(out)
+	await store.write({ meta: meta({ status: 'failed', error: 'timeout' }) })
+	await store.write(success)
+	expect((await readdir(join(out, 'sites/example.com'))).toSorted()).toContain('1.css')
+	expect(await readdir(join(out, 'sites'))).toEqual(['example.com'])
+})
+
+test('a failed write leaves no partial folder and keeps the previous one', async () => {
+	const store = create_site_store(out)
+	await store.write({ meta: meta({ status: 'failed', error: 'timeout' }) })
+	const broken: Outcome = {
+		meta: meta(),
+		files: {
+			sources: [
+				{ type: 'style', url: 'https://example.com/', css: undefined as unknown as string },
+			],
+			result_json: '{}',
+		},
+	}
+	await expect(store.write(broken)).rejects.toThrow(/undefined|string|Buffer/)
+	expect(await readdir(join(out, 'sites'))).toEqual(['example.com'])
+	expect(JSON.parse(await readFile(join(out, 'sites/example.com/meta.json'), 'utf8')).status).toBe(
+		'failed',
+	)
+})
+
+test('lists the meta of finished folders and ignores leftovers', async () => {
+	const store = create_site_store(out)
+	await store.write(success)
+	await mkdir(join(out, 'sites/.tmp-crashed'), { recursive: true })
+	await writeFile(
+		join(out, 'sites/.tmp-crashed/meta.json'),
+		JSON.stringify(meta({ origin: 'https://crashed.test' })),
+	)
+	await mkdir(join(out, 'sites/no-meta'), { recursive: true })
+	const listed: SiteMeta[] = []
+	for await (const item of store.list_meta()) {
+		listed.push(item)
+	}
+	expect(listed.map((item) => item.origin)).toEqual(['https://example.com'])
+	expect(await store.clean_leftovers(10 * 60_000)).toBe(0) // too recent: could be a write in progress
+	expect(await store.clean_leftovers(0)).toBe(1)
+	expect((await readdir(join(out, 'sites'))).toSorted()).toEqual(['example.com', 'no-meta'])
+})
+
+test('listing an output folder without sites is empty', async () => {
+	const store = create_site_store(out)
+	const listed: SiteMeta[] = []
+	for await (const item of store.list_meta()) {
+		listed.push(item)
+	}
+	expect(listed).toEqual([])
+	expect(await store.clean_leftovers()).toBe(0)
+})

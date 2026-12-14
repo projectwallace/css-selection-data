@@ -17,7 +17,7 @@ export async function list_command(options: ListOptions): Promise<void> {
 	await mkdir(options.out, { recursive: true })
 	const db = open_db(join(options.out, 'state.sqlite'))
 	try {
-		const queue = create_queue(db)
+		const queue = create_queue(db, { lease_ms: 0, retry_before: 0 })
 		options.log(`Reading the list from ${options.source} (rank <= ${options.max_rank})`)
 		const { added, accepted, file } = await load_list({
 			out: options.out,
@@ -50,7 +50,7 @@ export async function view_command(options: ViewOptions): Promise<void> {
 	})
 	const db = open_db(path)
 	try {
-		const queue = create_queue(db)
+		const queue = create_queue(db, { lease_ms: 0, retry_before: 0 })
 		const sites = queue.list(options.limit)
 		options.write(sites.map((site) => `${site.rank}\t${site.origin}\n`).join(''))
 		options.log(`Showing ${sites.length} of ${queue.stats().total} sites`)
