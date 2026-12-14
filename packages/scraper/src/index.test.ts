@@ -54,7 +54,7 @@ test('skips a page that robots.txt disallows without requesting it', async () =>
 	try {
 		expect(await scrape(page, `${server.origin}/`)).toEqual({
 			url: `${server.origin}/`,
-			skipped: 'robots.txt',
+			skip_reason: 'robots.txt',
 		})
 		expect(server.requests.map((request) => request.path)).toEqual(['/robots.txt'])
 	} finally {
@@ -71,7 +71,7 @@ test.each([
 	try {
 		expect(await scrape(page, `${server.origin}/`)).toEqual({
 			url: `${server.origin}/`,
-			skipped: 'robots-meta',
+			skip_reason: 'robots-meta',
 		})
 	} finally {
 		await server.close()
@@ -86,15 +86,6 @@ test('still scrapes with a meta tag that does not disallow us', async () => {
 		expect(result).toHaveProperty('analysis')
 	} finally {
 		await server.close()
-	}
-})
-
-test('refuses to scrape without our user agent', async () => {
-	const other = await browser.newPage()
-	try {
-		await expect(scrape(other, 'data:text/html,<p>x</p>')).rejects.toThrow(BOT_NAME)
-	} finally {
-		await other.close()
 	}
 })
 

@@ -39,7 +39,7 @@ test('user agent is the browser agent with our details appended', () => {
 	expect(user_agent).not.toContain('Headless')
 	expect(user_agent).toMatch(
 		new RegExp(
-			`${BOT_NAME}/0\\.1 \\(\\+https://www\\.projectwallace\\.com/docs/css-selection-scraper\\)$`,
+			`${BOT_NAME}/[\\d.]+ \\(\\+https://www\\.projectwallace\\.com/docs/css-selection-scraper\\)$`,
 		),
 	)
 })

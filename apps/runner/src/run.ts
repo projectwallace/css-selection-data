@@ -15,7 +15,7 @@ export async function run(urls: string[]): Promise<ScrapeResult[]> {
 		for (const url of urls) {
 			const result = await scrape(page, url)
 			if (is_skipped(result)) {
-				process.stderr.write(`skipped ${result.url} (${result.skipped})\n`)
+				process.stderr.write(`skipped ${result.url} (${result.skip_reason})\n`)
 			} else {
 				results.push(result)
 			}
