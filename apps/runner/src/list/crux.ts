@@ -7,7 +7,7 @@ import { pipeline } from 'node:stream/promises'
 import { createGunzip } from 'node:zlib'
 import { with_retry } from '../state/db.ts'
 import type { SiteQueue } from '../state/queue.ts'
-import type { Site } from '../types.ts'
+import type { ListEntry, Site } from '../types.ts'
 
 // Monthly CrUX top list: a gzipped CSV with the header `origin,rank`, where rank is a bucket (1000, 5000, 10000, ...)
 export const DEFAULT_SOURCE =
@@ -16,7 +16,7 @@ export const DEFAULT_SOURCE =
 const CHUNK_SIZE = 10_000
 const DOWNLOAD_TIMEOUT_MS = 10 * 60_000
 
-type Parsed = { sites: Site[]; lines: number; malformed: number }
+type Parsed = { sites: ListEntry[]; lines: number; malformed: number }
 
 function parse_line(line: string, max_rank: number): Site | 'malformed' | 'out_of_range' {
 	const comma = line.lastIndexOf(',')
@@ -41,7 +41,7 @@ function parse_line(line: string, max_rank: number): Site | 'malformed' | 'out_o
 // so a changed format or a broken download is noticed instead of silently producing an empty or wrong list.
 export async function parse_crux(input: Readable, max_rank: number): Promise<Parsed> {
 	const lines = createInterface({ input, crlfDelay: Infinity })
-	const sites: Site[] = []
+	const sites: ListEntry[] = []
 	let header_seen = false
 	let count = 0
 	let malformed = 0
@@ -64,7 +64,7 @@ export async function parse_crux(input: Readable, max_rank: number): Promise<Par
 		if (site === 'malformed') {
 			malformed++
 		} else if (site !== 'out_of_range') {
-			sites.push(site)
+			sites.push({ ...site, position: count })
 		}
 	}
 	if (!header_seen) {

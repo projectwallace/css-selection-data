@@ -90,11 +90,13 @@ export function create_queue(db: Db, options: QueueOptions): SiteQueue {
 	return {
 		upsert(rows) {
 			return transaction(db, () => {
-				let added = 0
-				for (const { origin, rank } of rows) {
-					added += Number(insert.run(origin, rank).changes)
+				const before = Number(count.get()?.n)
+				for (const { origin, rank, position } of rows) {
+					// A missing position is stored as NULL, which SQLite only accepts as null
+					// oxlint-disable-next-line unicorn/no-null
+					insert.run(origin, rank, position ?? null)
 				}
-				return added
+				return Number(count.get()?.n) - before
 			})
 		},
 

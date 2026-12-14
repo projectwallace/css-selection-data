@@ -20,7 +20,6 @@ CREATE TABLE IF NOT EXISTS sites (
 	byte_coverage_ratio REAL,
 	folder TEXT
 ) STRICT;
-CREATE INDEX IF NOT EXISTS sites_queue ON sites (status, rank);
 `
 
 export type Db = DatabaseSync
@@ -32,6 +31,18 @@ export function open_db(path: string): Db {
 	db.exec('PRAGMA synchronous = NORMAL')
 	db.exec('PRAGMA busy_timeout = 5000')
 	db.exec(SCHEMA)
+	// A database made before `position` existed
+	if (
+		!db
+			.prepare('PRAGMA table_info(sites)')
+			.all()
+			.some((column) => column.name === 'position')
+	) {
+		db.exec('ALTER TABLE sites ADD COLUMN position INTEGER')
+	}
+	// Sites are handed out by rank, then by their place in the list file
+	db.exec('DROP INDEX IF EXISTS sites_queue')
+	db.exec('CREATE INDEX IF NOT EXISTS sites_order ON sites (status, rank, position, origin)')
 	return db
 }
 

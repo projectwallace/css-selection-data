@@ -36,11 +36,21 @@ function queue() {
 test('keeps origins within the max rank', async () => {
 	const { sites, lines } = await parse_crux(Readable.from(csv), 5000)
 	expect(sites).toEqual([
-		{ origin: 'https://example.com', rank: 1000 },
-		{ origin: 'https://www.example.com', rank: 1000 },
-		{ origin: 'http://insecure.test', rank: 5000 },
+		{ origin: 'https://example.com', rank: 1000, position: 1 },
+		{ origin: 'https://www.example.com', rank: 1000, position: 2 },
+		{ origin: 'http://insecure.test', rank: 5000, position: 3 },
 	])
 	expect(lines).toBe(5)
+})
+
+test('numbers the origins by their place in the file, also past the ones out of range', async () => {
+	const { sites } = await parse_crux(Readable.from(csv), 5000)
+	expect(sites.map((site) => site.position)).toEqual([1, 2, 3])
+	const { sites: later } = await parse_crux(
+		Readable.from('origin,rank\nhttps://far.test,1000000\nhttps://near.test,1000\n'),
+		5000,
+	)
+	expect(later).toEqual([{ origin: 'https://near.test', rank: 1000, position: 2 }])
 })
 
 test('rejects a file with another header', async () => {
@@ -82,6 +92,21 @@ test('loads a local file, also gzipped, and twice is a no-op', async () => {
 	expect(await load_list({ out: dir, source: plain, max_rank: 100_000, queue: q })).toMatchObject({
 		added: 1,
 	})
+})
+
+test('lists sites with the same rank in the order of the file', async () => {
+	const file = join(dir, 'order.csv')
+	await writeFile(
+		file,
+		'origin,rank\nhttps://zebra.test,1000\nhttps://apple.test,1000\nhttps://mango.test,1000\n',
+	)
+	const q = queue()
+	await load_list({ out: dir, source: file, max_rank: 5000, queue: q })
+	expect(q.list().map((site) => site.origin)).toEqual([
+		'https://zebra.test',
+		'https://apple.test',
+		'https://mango.test',
+	])
 })
 
 test('downloads once per month and caches the file', async () => {
