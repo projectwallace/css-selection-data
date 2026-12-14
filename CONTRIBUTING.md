@@ -27,6 +27,10 @@ pnpm lint                                   # all workspaces, from the root
 pnpm --filter @projectwallace/css-selection-scraper lint   # one workspace, from anywhere
 ```
 
+## Tests
+
+Add tests for every PR. Code without a test is unprotected: a follow-up PR can remove or change it without anyone noticing.
+
 ## Layout
 
 ```

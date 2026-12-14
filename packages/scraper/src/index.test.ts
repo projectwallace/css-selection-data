@@ -97,3 +97,60 @@ test('refuses to scrape without our user agent', async () => {
 		await other.close()
 	}
 })
+
+const png = Buffer.from(
+	'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==',
+	'base64',
+)
+
+function assets_site() {
+	return new Hono()
+		.get('/', (c) =>
+			c.html('<link rel="stylesheet" href="/assets.css"><a>x</a><img src="/pic.png" alt="">'),
+		)
+		.get('/assets.css', (c) =>
+			c.body('@font-face { font-family: f; src: url(/font.woff2) }\na { font-family: f }\n', 200, {
+				'content-type': 'text/css',
+			}),
+		)
+		.get('/pic.png', (c) => c.body(png, 200, { 'content-type': 'image/png' }))
+		.get('/other.png', (c) => c.body(png, 200, { 'content-type': 'image/png' }))
+		.get('/font.woff2', (c) => c.body('', 200, { 'content-type': 'font/woff2' }))
+}
+
+test('does not request images or fonts', { timeout: 15_000 }, async () => {
+	const server = await start_server(assets_site())
+	try {
+		await scrape(page, `${server.origin}/`)
+
+		expect(server.requests.map((request) => request.path).toSorted()).toEqual([
+			'/',
+			'/assets.css',
+			'/robots.txt',
+		])
+	} finally {
+		await server.close()
+	}
+})
+
+test('requests images again after scraping', { timeout: 15_000 }, async () => {
+	const server = await start_server(assets_site())
+	try {
+		await scrape(page, `${server.origin}/`)
+		const loaded = await page.evaluate(
+			(src) =>
+				new Promise<boolean>((resolve) => {
+					const image = new Image()
+					image.onload = () => resolve(true)
+					image.onerror = () => resolve(false)
+					image.src = src
+				}),
+			`${server.origin}/other.png`,
+		)
+
+		expect(loaded).toBe(true)
+		expect(server.requests.map((request) => request.path)).toContain('/other.png')
+	} finally {
+		await server.close()
+	}
+})
