@@ -22,6 +22,8 @@ export type SiteMeta = {
 	stylesheet_count: number
 	line_coverage_ratio?: number
 	byte_coverage_ratio?: number
+	// Size of the CSS, `sources.json` and `result.json` in the site folder
+	disk_bytes?: number
 	// Relative to the output folder
 	folder: string
 }
@@ -52,4 +54,12 @@ export type QueueStats = {
 	// Failed sites that ran out of attempts
 	failed_final: number
 	median_duration_ms?: number
+	// Size of the files of all sites (sites scraped before this was measured count as zero)
+	disk_bytes: number
+}
+
+// Why sites were skipped or failed, with how many of each
+export type Breakdown = {
+	skipped: Record<string, number>
+	failed: Record<string, number>
 }

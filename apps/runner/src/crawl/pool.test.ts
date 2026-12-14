@@ -307,3 +307,36 @@ test('a claim that keeps failing stops the crawl instead of spinning forever', a
 	expect(result.reason).toBe('infra')
 	expect(result.message).toMatch(/malformed/)
 })
+
+test('tells when a worker starts and ends with a site, also when the site is given back', async () => {
+	seed(4)
+	const events: string[] = []
+	await run_pool(
+		options({
+			concurrency: 1,
+			run_site: throws_for_rank(2, new InfraError('no browser')),
+			on_start: (site) => events.push(`start ${site.rank}`),
+			on_end: (site) => events.push(`end ${site.rank}`),
+		}),
+	)
+	expect(events.slice(0, 6)).toEqual(['start 1', 'end 1', 'start 2', 'end 2', 'start 2', 'end 2'])
+	expect(events.filter((event) => event.startsWith('start'))).toHaveLength(
+		events.filter((event) => event.startsWith('end')).length,
+	)
+})
+
+test('records the size of the files of a site', async () => {
+	seed(1)
+	await run_pool(
+		options({
+			run_site: async (site) => ({
+				...success(site),
+				files: {
+					sources: [{ type: 'style', url: site.origin, css: 'a{color:red}' }],
+					result_json: '{}',
+				},
+			}),
+		}),
+	)
+	expect(queue.stats().disk_bytes).toBeGreaterThan(12)
+})

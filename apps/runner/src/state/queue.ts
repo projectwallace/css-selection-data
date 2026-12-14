@@ -1,4 +1,4 @@
-import type { ListEntry, QueueStats, Site, SiteMeta } from '../types.ts'
+import type { Breakdown, ListEntry, QueueStats, Site, SiteMeta } from '../types.ts'
 import { transaction, type Db } from './db.ts'
 
 export const MAX_ATTEMPTS = 3
@@ -18,6 +18,8 @@ export interface SiteQueue {
 	// The sites on the list by rank, then their place in the list file. All of them without a limit.
 	list(limit?: number): Site[]
 	stats(): QueueStats
+	// Why sites were skipped or failed
+	breakdown(): Breakdown
 }
 
 export type QueueOptions = {
@@ -61,11 +63,11 @@ export function create_queue(db: Db, options: QueueOptions): SiteQueue {
 	const record_row =
 		db.prepare(`UPDATE sites SET status = ?, http_status = ?, skip_reason = ?, error = ?,
 		duration_ms = ?, scraped_at = ?, css_bytes = ?, stylesheet_count = ?, line_coverage_ratio = ?,
-		byte_coverage_ratio = ?, folder = ?, claimed_by = NULL WHERE origin = ?`)
+		byte_coverage_ratio = ?, folder = ?, disk_bytes = ?, claimed_by = NULL WHERE origin = ?`)
 	const adopt_row =
 		db.prepare(`UPDATE sites SET status = ?, http_status = ?, skip_reason = ?, error = ?,
 		duration_ms = ?, scraped_at = ?, css_bytes = ?, stylesheet_count = ?, line_coverage_ratio = ?,
-		byte_coverage_ratio = ?, folder = ?, claimed_by = NULL
+		byte_coverage_ratio = ?, folder = ?, disk_bytes = ?, claimed_by = NULL
 		WHERE origin = ? AND status NOT IN ('success', 'skipped')`)
 	const release_row = db.prepare(
 		"UPDATE sites SET status = 'pending', attempts = MAX(attempts - ?, 0), claimed_by = NULL WHERE origin = ? AND status = 'claimed'",
@@ -90,6 +92,7 @@ export function create_queue(db: Db, options: QueueOptions): SiteQueue {
 			sql(meta.line_coverage_ratio),
 			sql(meta.byte_coverage_ratio),
 			meta.folder,
+			sql(meta.disk_bytes),
 			meta.origin,
 		] as const
 	}
@@ -168,7 +171,38 @@ export function create_queue(db: Db, options: QueueOptions): SiteQueue {
 				failed: counts.get('failed') ?? 0,
 				failed_final,
 				median_duration_ms: median ? Number(median.duration_ms) : undefined,
+				disk_bytes: Number(
+					db.prepare('SELECT COALESCE(SUM(disk_bytes), 0) AS n FROM sites').get()?.n ?? 0,
+				),
 			}
+		},
+
+		breakdown() {
+			const skipped: Record<string, number> = {}
+			for (const row of db
+				.prepare(
+					"SELECT COALESCE(skip_reason, 'other') AS reason, COUNT(*) AS n FROM sites WHERE status = 'skipped' GROUP BY reason",
+				)
+				.all()) {
+				skipped[String(row.reason)] = Number(row.n)
+			}
+			// The error text is free-form: sort it into a few kinds a person can act on
+			const failed: Record<string, number> = {}
+			for (const row of db
+				.prepare(
+					`SELECT CASE
+						WHEN error LIKE '%timed out%' OR error LIKE '%Timeout%' THEN 'timeout'
+						WHEN error LIKE '%ERR_NAME_NOT_RESOLVED%' THEN 'dns'
+						WHEN error LIKE '%ERR_CERT%' OR error LIKE '%ERR_SSL%' THEN 'tls'
+						WHEN error LIKE '%ERR_CONNECTION%' OR error LIKE '%ERR_ADDRESS%' OR error LIKE '%ERR_TIMED_OUT%' THEN 'connection'
+						WHEN error LIKE '%could not write%' THEN 'write'
+						ELSE 'other' END AS kind, COUNT(*) AS n
+					FROM sites WHERE status = 'failed' GROUP BY kind`,
+				)
+				.all()) {
+				failed[String(row.kind)] = Number(row.n)
+			}
+			return { skipped, failed }
 		},
 	}
 }

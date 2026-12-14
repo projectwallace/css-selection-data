@@ -27,6 +27,9 @@ export type PoolOptions = {
 	// How long in-flight sites get to finish after an abort
 	grace_ms?: number
 	log?: (message: string) => void
+	// A worker starts on a site, and is done with it (whatever happened: finished, given back or lost)
+	on_start?: (site: Site) => void
+	on_end?: (site: Site) => void
 	on_done?: (meta: SiteMeta) => void
 	// Nothing finished for `stall_ms` while sites are running: something is stuck
 	on_stall?: () => Promise<void> | void
@@ -85,6 +88,7 @@ export async function run_pool(options: PoolOptions): Promise<PoolResult> {
 
 	async function process_site(site: Site) {
 		in_flight.add(site.origin)
+		options.on_start?.(site)
 		try {
 			let outcome: Outcome
 			try {
@@ -107,7 +111,7 @@ export async function run_pool(options: PoolOptions): Promise<PoolResult> {
 			}
 
 			try {
-				await store.write(outcome)
+				outcome = { ...outcome, meta: await store.write(outcome) }
 			} catch (error) {
 				if (is_disk_full(error)) {
 					queue.release(site.origin, { refund: true })
@@ -151,6 +155,7 @@ export async function run_pool(options: PoolOptions): Promise<PoolResult> {
 			}
 		} finally {
 			in_flight.delete(site.origin)
+			options.on_end?.(site)
 		}
 	}
 

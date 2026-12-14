@@ -11,6 +11,7 @@ const stats: QueueStats = {
 	failed: 16,
 	failed_final: 6,
 	median_duration_ms: 4200,
+	disk_bytes: 0,
 }
 
 test('shows counts, median duration and ETA', () => {

@@ -35,3 +35,13 @@ export function create_disk_guard(options: DiskGuardOptions): DiskGuard {
 		},
 	}
 }
+
+// Free space on the volume of `path`, or undefined when it cannot be looked up
+export async function free_disk_bytes(path: string): Promise<number | undefined> {
+	try {
+		const { bavail, bsize } = await statfs(path)
+		return Number(bavail) * Number(bsize)
+	} catch {
+		return undefined
+	}
+}

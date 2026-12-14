@@ -221,3 +221,39 @@ test('stats report the median duration of successful scrapes', () => {
 	}
 	expect(q.stats()).toMatchObject({ success: 3, median_duration_ms: 200 })
 })
+
+test('adds up the size of the files of all sites', () => {
+	const q = queue()
+	q.upsert(rows)
+	expect(q.stats().disk_bytes).toBe(0)
+	q.record(meta(q.claim()!.origin, { disk_bytes: 1000 }))
+	q.record(meta(q.claim()!.origin, { disk_bytes: 234 }))
+	// A site from before the size was measured
+	q.record(meta(q.claim()!.origin))
+	expect(q.stats().disk_bytes).toBe(1234)
+})
+
+test('says why sites were skipped, and sorts failures into kinds', () => {
+	const q = queue()
+	const errors = [
+		'timed out after 60s',
+		'page.goto: net::ERR_NAME_NOT_RESOLVED at https://x.test/',
+		'page.goto: net::ERR_CERT_DATE_INVALID at https://x.test/',
+		'page.goto: net::ERR_CONNECTION_REFUSED at https://x.test/',
+		'could not write results: EACCES',
+		'something else',
+		'Timeout 30000ms exceeded',
+	]
+	const skips = ['robots.txt', 'robots.txt', 'too_large']
+	q.upsert([...errors, ...skips].map((_, i) => ({ origin: `https://${i}.test`, rank: i + 1 })))
+	for (const error of errors) {
+		q.record(meta(q.claim()!.origin, { status: 'failed', error }))
+	}
+	for (const skip_reason of skips) {
+		q.record(meta(q.claim()!.origin, { status: 'skipped', skip_reason }))
+	}
+	expect(q.breakdown()).toEqual({
+		skipped: { 'robots.txt': 2, too_large: 1 },
+		failed: { timeout: 2, dns: 1, tls: 1, connection: 1, write: 1, other: 1 },
+	})
+})
