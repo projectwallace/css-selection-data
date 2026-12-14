@@ -1,26 +1,35 @@
-import type { QueueStats, Site } from '../types.ts'
+import type { ListEntry, QueueStats, Site } from '../types.ts'
 import { transaction, type Db } from './db.ts'
 
 export interface SiteQueue {
-	// Adds origins that are not known yet. Existing rows and their progress stay untouched. Returns how many were added.
-	upsert(rows: Site[]): number
-	// The sites on the list by rank, then origin. All of them without a limit.
+	// Adds origins that are not known yet. Existing rows and their progress stay untouched, apart from a missing
+	// position in the list file, which is filled in. Returns how many were added.
+	upsert(rows: ListEntry[]): number
+	// The sites on the list by rank, then their place in the list file. All of them without a limit.
 	list(limit?: number): Site[]
 	stats(): QueueStats
 }
 
 export function create_queue(db: Db): SiteQueue {
-	const insert = db.prepare('INSERT OR IGNORE INTO sites (origin, rank) VALUES (?, ?)')
-	const select_list = db.prepare('SELECT origin, rank FROM sites ORDER BY rank, origin LIMIT ?')
+	const insert = db.prepare(
+		`INSERT INTO sites (origin, rank, position) VALUES (?, ?, ?)
+		ON CONFLICT (origin) DO UPDATE SET position = excluded.position WHERE sites.position IS NULL`,
+	)
+	const count = db.prepare('SELECT COUNT(*) AS n FROM sites')
+	const select_list = db.prepare(
+		'SELECT origin, rank FROM sites ORDER BY rank, position, origin LIMIT ?',
+	)
 
 	return {
 		upsert(rows) {
 			return transaction(db, () => {
-				let added = 0
-				for (const { origin, rank } of rows) {
-					added += Number(insert.run(origin, rank).changes)
+				const before = Number(count.get()?.n)
+				for (const { origin, rank, position } of rows) {
+					// A missing position is stored as NULL, which SQLite only accepts as null
+					// oxlint-disable-next-line unicorn/no-null
+					insert.run(origin, rank, position ?? null)
 				}
-				return added
+				return Number(count.get()?.n) - before
 			})
 		},
 

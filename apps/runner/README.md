@@ -33,7 +33,8 @@ pnpm start list view --limit=100 # print the first 100 sites on the list
 - `--max-rank <n>`: only origins in the top `n` (default 100000)
 - `--source <url|file>`: where to read the list from, a (gzipped) CSV
 - The download is cached per month in `<dir>/cache`. Running `list` again changes nothing; raising `--max-rank` or a new month only adds the new origins, existing rows are kept. A download that is not a valid list is rejected and leaves the list untouched.
-- `list view` prints the sites on the list by rank, one `rank origin` per line (separated by a tab), so it can be piped into `head` or `grep`. `--limit <n>` shows the first `n` only (default: all).
+- The order of the list is the rank, which is only a bucket (1000, 5000, ...). Sites with the same rank keep the order of the CSV file, which is the order they are scraped in. Run `list` again to fill in that order for a list made before.
+- `list view` prints the sites on the list in that order, one `rank origin` per line (separated by a tab), so it can be piped into `head` or `grep`. `--limit <n>` shows the first `n` only (default: all).
 - Every origin is one site: `example.com` and `www.example.com` are separate entries, and only the homepage will be scraped.
 
 ## Development

@@ -55,6 +55,55 @@ test('lists the sites by rank, then origin, optionally limited', () => {
 	expect(queue.list(2).map((site) => site.origin)).toEqual(['https://a.test', 'https://c.test'])
 })
 
+test('keeps sites with the same rank in the order of the list file, not alphabetical', () => {
+	const queue = create_queue(db)
+	queue.upsert([
+		{ origin: 'https://z.test', rank: 1000, position: 1 },
+		{ origin: 'https://a.test', rank: 1000, position: 2 },
+		{ origin: 'https://m.test', rank: 1000, position: 3 },
+		{ origin: 'https://first.test', rank: 500, position: 4 },
+	])
+	expect(queue.list().map((site) => site.origin)).toEqual([
+		'https://first.test',
+		'https://z.test',
+		'https://a.test',
+		'https://m.test',
+	])
+})
+
+test('fills in a missing position later, without counting it as a new site', () => {
+	const queue = create_queue(db)
+	queue.upsert(rows)
+	expect(queue.list().map((site) => site.origin)).toEqual([
+		'https://a.test',
+		'https://c.test',
+		'https://b.test',
+	])
+
+	const with_positions = [
+		{ origin: 'https://c.test', rank: 1000, position: 1 },
+		{ origin: 'https://a.test', rank: 1000, position: 2 },
+		{ origin: 'https://b.test', rank: 5000, position: 3 },
+	]
+	expect(queue.upsert(with_positions)).toBe(0)
+	expect(queue.list().map((site) => site.origin)).toEqual([
+		'https://c.test',
+		'https://a.test',
+		'https://b.test',
+	])
+
+	// A position that is there stays
+	queue.upsert([
+		{ origin: 'https://c.test', rank: 1000, position: 99 },
+		{ origin: 'https://a.test', rank: 1000, position: 0 },
+	])
+	expect(queue.list().map((site) => site.origin)).toEqual([
+		'https://c.test',
+		'https://a.test',
+		'https://b.test',
+	])
+})
+
 test('an empty queue has no sites', () => {
 	expect(create_queue(db).stats()).toEqual({ total: 0, pending: 0 })
 })
