@@ -18,7 +18,7 @@ pnpm start https://projectwallace.com https://example.com
 
 Run it from this folder, or from the repo root with `pnpm --filter @projectwallace/css-selection-runner start <urls>`. A plain `pnpm start` at the root runs every workspace that has a `start` script.
 
-The output is an array with one `ScrapeResult` per URL: `{ url, analysis, coverage }`. See the [scraper README](../../packages/scraper/README.md) for the shape.
+The browser identifies itself with the scraper's user agent. URLs that disallow it through `robots.txt` or a robots meta tag are logged to stderr (`skipped <url> (<reason>)`) and left out of the output. Otherwise the output is an array with one `ScrapeResult` per URL: `{ url, analysis, coverage }`. See the [scraper README](../../packages/scraper/README.md) for the shape.
 
 ## Development
 

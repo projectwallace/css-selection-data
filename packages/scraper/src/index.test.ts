@@ -1,94 +1,147 @@
-import { chromium, type Page } from 'playwright'
-import { expect, test } from 'vitest'
-import { scrape } from './index.ts'
+import { Hono } from 'hono'
+import { chromium, type Browser, type Page } from 'playwright'
+import { afterAll, beforeAll, expect, test } from 'vitest'
+import { BOT_NAME, create_user_agent, scrape, type ScrapeResult } from './index.ts'
+import { start_server } from './test-server.ts'
 
-const html =
+let browser: Browser
+let page: Page
+let user_agent: string
+
+beforeAll(async () => {
+	browser = await chromium.launch()
+	user_agent = await create_user_agent(browser)
+	page = await (await browser.newContext({ userAgent: user_agent })).newPage()
+})
+afterAll(() => browser.close())
+
+const page_html =
 	'<link rel="stylesheet" href="/app.css"><style>\np { margin: 0 }\n.never { margin: 1px }\n</style><a>x</a><p>y</p>'
 const css = 'a { COLOR: RED }\n.unused {\n\tcolor: blue;\n}\n'
-const responses: Record<string, { contentType: string; body: string }> = {
-	'https://site.test/': { contentType: 'text/html', body: html },
-	'https://site.test/app.css': { contentType: 'text/css', body: css },
+
+function site(html: string) {
+	return new Hono()
+		.get('/', (c) => c.html(html))
+		.get('/app.css', (c) => c.body(css, 200, { 'content-type': 'text/css' }))
 }
 
 test('scrapes analysis and coverage of a page', { timeout: 15_000 }, async () => {
-	const browser = await chromium.launch()
+	const server = await start_server(site(page_html))
 	try {
-		const page = await browser.newPage()
-		await page.route('https://site.test/**', (route) =>
-			route.fulfill(responses[route.request().url()]),
-		)
-		const result = await scrape(page, 'https://site.test/')
+		const result = (await scrape(page, `${server.origin}/`)) as ScrapeResult
 
-		expect(result.url).toBe('https://site.test/')
+		expect(result.url).toBe(`${server.origin}/`)
 		expect(result.coverage.total_stylesheets).toBe(2)
 		expect(result.coverage.stylesheets.map((sheet) => sheet.url).toSorted()).toEqual([
-			'https://site.test/',
-			'https://site.test/app.css',
+			`${server.origin}/`,
+			`${server.origin}/app.css`,
 		])
 		expect(result.coverage.covered_lines).toBeGreaterThan(0)
 		expect(result.coverage.covered_lines).toBeLessThan(result.coverage.total_lines)
-		expect(result.analysis.colors).toMatchObject({
-			total: 2,
-			unique: { red: 1, blue: 1 },
-		})
+		expect(result.analysis.colors).toMatchObject({ total: 2, unique: { red: 1, blue: 1 } })
+		// Every request identifies us
+		expect(server.requests.length).toBeGreaterThan(2)
+		expect(server.requests.every((request) => request.user_agent === user_agent)).toBe(true)
 	} finally {
-		await browser.close()
+		await server.close()
 	}
 })
 
-const assets_html = '<link rel="stylesheet" href="/assets.css"><a>x</a><img src="/pic.png" alt="">'
-const assets_css = '@font-face { font-family: f; src: url(/font.woff2) }\na { font-family: f }\n'
+test('skips a page that robots.txt disallows without requesting it', async () => {
+	const server = await start_server(
+		site(page_html).get('/robots.txt', (c) => c.text(`User-agent: ${BOT_NAME}\nDisallow: /`)),
+	)
+	try {
+		expect(await scrape(page, `${server.origin}/`)).toEqual({
+			url: `${server.origin}/`,
+			skip_reason: 'robots.txt',
+		})
+		expect(server.requests.map((request) => request.path)).toEqual(['/robots.txt'])
+	} finally {
+		await server.close()
+	}
+})
+
+test.each([
+	['<meta name="robots" content="NoIndex, follow">'],
+	['<meta name="robots" content="none">'],
+	[`<meta name="${BOT_NAME.toLowerCase()}" content="noindex">`],
+])('skips a page with %s', async (meta) => {
+	const server = await start_server(site(`${meta}${page_html}`))
+	try {
+		expect(await scrape(page, `${server.origin}/`)).toEqual({
+			url: `${server.origin}/`,
+			skip_reason: 'robots-meta',
+		})
+	} finally {
+		await server.close()
+	}
+})
+
+test('still scrapes with a meta tag that does not disallow us', async () => {
+	const meta = '<meta name="robots" content="nofollow"><meta name="googlebot" content="noindex">'
+	const server = await start_server(site(`${meta}${page_html}`))
+	try {
+		const result = await scrape(page, `${server.origin}/`)
+		expect(result).toHaveProperty('analysis')
+	} finally {
+		await server.close()
+	}
+})
+
 const png = Buffer.from(
 	'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==',
 	'base64',
 )
 
-async function with_assets_page(
-	run: (page: Page, fulfilled: string[]) => Promise<void>,
-): Promise<void> {
-	const browser = await chromium.launch()
-	try {
-		const page = await browser.newPage()
-		const fulfilled: string[] = []
-		await page.route('https://site.test/**', (route) => {
-			const url = route.request().url()
-			fulfilled.push(url)
-			const bodies: Record<string, { contentType: string; body: string | Buffer }> = {
-				'https://site.test/': { contentType: 'text/html', body: assets_html },
-				'https://site.test/assets.css': { contentType: 'text/css', body: assets_css },
-				'https://site.test/pic.png': { contentType: 'image/png', body: png },
-				'https://site.test/font.woff2': { contentType: 'font/woff2', body: '' },
-			}
-			return route.fulfill(bodies[url] ?? { contentType: 'image/png', body: png })
-		})
-		await run(page, fulfilled)
-	} finally {
-		await browser.close()
-	}
+function assets_site() {
+	return new Hono()
+		.get('/', (c) =>
+			c.html('<link rel="stylesheet" href="/assets.css"><a>x</a><img src="/pic.png" alt="">'),
+		)
+		.get('/assets.css', (c) =>
+			c.body('@font-face { font-family: f; src: url(/font.woff2) }\na { font-family: f }\n', 200, {
+				'content-type': 'text/css',
+			}),
+		)
+		.get('/pic.png', (c) => c.body(png, 200, { 'content-type': 'image/png' }))
+		.get('/other.png', (c) => c.body(png, 200, { 'content-type': 'image/png' }))
+		.get('/font.woff2', (c) => c.body('', 200, { 'content-type': 'font/woff2' }))
 }
 
 test('does not request images or fonts', { timeout: 15_000 }, async () => {
-	await with_assets_page(async (page, fulfilled) => {
-		await scrape(page, 'https://site.test/')
+	const server = await start_server(assets_site())
+	try {
+		await scrape(page, `${server.origin}/`)
 
-		expect(fulfilled.toSorted()).toEqual(['https://site.test/', 'https://site.test/assets.css'])
-	})
+		expect(server.requests.map((request) => request.path).toSorted()).toEqual([
+			'/',
+			'/assets.css',
+			'/robots.txt',
+		])
+	} finally {
+		await server.close()
+	}
 })
 
 test('requests images again after scraping', { timeout: 15_000 }, async () => {
-	await with_assets_page(async (page, fulfilled) => {
-		await scrape(page, 'https://site.test/')
+	const server = await start_server(assets_site())
+	try {
+		await scrape(page, `${server.origin}/`)
 		const loaded = await page.evaluate(
-			() =>
+			(src) =>
 				new Promise<boolean>((resolve) => {
 					const image = new Image()
 					image.onload = () => resolve(true)
 					image.onerror = () => resolve(false)
-					image.src = 'https://site.test/other.png'
+					image.src = src
 				}),
+			`${server.origin}/other.png`,
 		)
 
 		expect(loaded).toBe(true)
-		expect(fulfilled).toContain('https://site.test/other.png')
-	})
+		expect(server.requests.map((request) => request.path)).toContain('/other.png')
+	} finally {
+		await server.close()
+	}
 })

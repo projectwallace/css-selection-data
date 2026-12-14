@@ -11,19 +11,39 @@ The CSS itself is collected with [css-scraper](https://github.com/projectwallace
 
 ```ts
 import { chromium } from 'playwright'
-import { scrape } from '@projectwallace/css-selection-scraper'
+import { create_user_agent, is_skipped, scrape } from '@projectwallace/css-selection-scraper'
 
 const browser = await chromium.launch()
-const page = await browser.newPage()
+const context = await browser.newContext({ userAgent: await create_user_agent(browser) })
+const page = await context.newPage()
 const result = await scrape(page, 'https://example.com')
 await browser.close()
 
-result.analysis.colors.unique // { red: 3, '#fff': 1 }
-result.coverage.line_coverage_ratio // 0.57
-result.coverage.stylesheets // [{ url, total_lines, covered_lines, ... }]
+if (is_skipped(result)) {
+	result.skip_reason // 'robots.txt' | 'robots-meta'
+} else {
+	result.analysis.colors.unique // { red: 3, '#fff': 1 }
+	result.coverage.line_coverage_ratio // 0.57
+	result.coverage.stylesheets // [{ url, total_lines, covered_lines, ... }]
+}
 ```
 
 CSS coverage only works in Chromium. A stylesheet that is inline in the page is reported under the page's URL.
+
+## Robots rules
+
+A URL is skipped, and `scrape()` returns `{ url, skip_reason }` instead of data, when:
+
+- `skip_reason: 'robots.txt'`: the site's `/robots.txt` disallows `ProjectWallaceCssSelectionScraper` (or `*`) for the URL. The page is not requested. A robots.txt that is missing, fails or times out (10s) counts as allowed.
+- `skip_reason: 'robots-meta'`: the page has `<meta name="robots">` or `<meta name="ProjectWallaceCssSelectionScraper">` with `none` or `noindex`. The HTML is requested to read the tag, but nothing is analyzed.
+
+## User agent
+
+`create_user_agent(browser)` returns the browser's own user agent (so sites don't block an unknown client), with `HeadlessChrome` changed to `Chrome` and our details appended:
+
+```
+Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.8127.88 Safari/537.36 ProjectWallaceCssSelectionScraper/0.1 (+https://www.projectwallace.com/docs/css-selection-scraper)
+```
 
 ## Development
 
