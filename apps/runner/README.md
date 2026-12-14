@@ -13,23 +13,28 @@ pnpm exec playwright install chromium
 Then run two commands from this folder (or from the repo root with `pnpm --filter @projectwallace/css-selection-runner start ...`):
 
 ```sh
-pnpm start list --out ./data    # once: build the list of sites
-pnpm start crawl --out ./data   # long running: scrape the list
+pnpm start list    # once: build the list of sites
+pnpm start crawl   # long running: scrape the list
 ```
 
-`crawl` is the one that fills the disk. Press Ctrl-C to stop (running sites finish first; press it again to stop right now) and run the same command to continue. It ends when the list is done, or when free disk space drops below `--min-free-gb`.
+Everything is kept in `--out`, which defaults to `./data` (in `.gitignore`) for all commands. `crawl` is the one that fills the disk. Press Ctrl-C to stop (running sites finish first; press it again to stop right now) and run the same command to continue. It ends when the list is done, or when free disk space drops below `--min-free-gb`.
 
-### `list --out <dir>`
+### `list`
 
 Builds the list of origins in `<dir>`, from the [Chrome UX Report](https://almanac.httparchive.org/en/2025/methodology#chrome-ux-report) top list: a monthly CSV with the columns `origin,rank` (`rank` is a bucket: 1000, 5000, 10000, ...). Only the homepage of every origin is scraped, so `example.com` and `www.example.com` are separate sites.
 
-- `--out <dir>`: where the list and everything else is kept (default `./data`, which is in `.gitignore`)
+- `--out <dir>`: where the list is kept (default `./data`)
 - `--max-rank <n>`: only origins in the top `n` (default 100000)
 - `--source <url|file>`: where to read the list from, a (gzipped) CSV
 - The download is cached per month in `<dir>/cache`. Running `list` again changes nothing; raising `--max-rank` or a new month only adds the new origins, existing progress stays. A download that is not a valid list is rejected and leaves the list untouched.
 
-### `crawl --out <dir>`
+### `list view [--limit <n>]`
 
+Prints the sites on the list by rank, one `rank origin` per line (separated by a tab), so it can be piped into `head` or `grep`: `pnpm start list view --limit=100`. Shows all sites without `--limit`.
+
+### `crawl`
+
+- `--out <dir>`: the folder with the list (default `./data`)
 - `--concurrency <n>`: sites scraped at the same time (default 4)
 - `--limit <n>`: stop after `n` sites
 - `--min-free-gb <n>`: stop cleanly when the disk has less free space (default 10)

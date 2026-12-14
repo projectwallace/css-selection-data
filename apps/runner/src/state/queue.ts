@@ -14,6 +14,8 @@ export interface SiteQueue {
 	release(origin: string, options: { refund: boolean }): void
 	// Fills in the result of a site whose folder is on disk but whose row never got updated
 	adopt(meta: SiteMeta): boolean
+	// The sites on the list by rank, then origin. All of them without a limit.
+	list(limit?: number): Site[]
 	stats(): QueueStats
 }
 
@@ -33,6 +35,7 @@ export function create_queue(db: Db, options: QueueOptions): SiteQueue {
 	const owner = options.owner ?? String(process.pid)
 
 	const insert = db.prepare('INSERT OR IGNORE INTO sites (origin, rank) VALUES (?, ?)')
+	const select_list = db.prepare('SELECT origin, rank FROM sites ORDER BY rank, origin LIMIT ?')
 	const select_pending = db.prepare(
 		"SELECT origin, rank FROM sites WHERE status = 'pending' ORDER BY rank, origin LIMIT 1",
 	)
@@ -121,6 +124,12 @@ export function create_queue(db: Db, options: QueueOptions): SiteQueue {
 
 		adopt(meta) {
 			return Number(adopt_row.run(...meta_values(meta)).changes) > 0
+		},
+
+		list(limit) {
+			// A negative LIMIT means no limit in SQLite
+			const rows = select_list.all(limit ?? -1)
+			return rows.map((row) => ({ origin: String(row.origin), rank: Number(row.rank) }))
 		},
 
 		stats() {

@@ -151,6 +151,20 @@ test('adopt fills in a finished site but never overwrites a final result', () =>
 	expect(q.adopt(meta('https://unknown.test'))).toBe(false)
 })
 
+test('lists the sites by rank, then origin, optionally limited', () => {
+	const q = queue()
+	q.upsert(rows)
+	expect(q.list().map((site) => site.origin)).toEqual([
+		'https://a.test',
+		'https://c.test',
+		'https://b.test',
+	])
+	expect(q.list(2)).toEqual([
+		{ origin: 'https://a.test', rank: 1000 },
+		{ origin: 'https://c.test', rank: 1000 },
+	])
+})
+
 test('stats report the median duration of successful scrapes', () => {
 	const q = queue()
 	q.upsert([...rows])

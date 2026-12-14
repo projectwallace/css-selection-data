@@ -1,16 +1,18 @@
 import { parseArgs } from 'node:util'
 import { create_browser_pool } from './crawl/browser-pool.ts'
 import { crawl_command } from './commands/crawl.ts'
-import { list_command } from './commands/list.ts'
+import { list_command, view_command } from './commands/list.ts'
 import { urls_command } from './commands/urls.ts'
 import { DEFAULT_SOURCE } from './list/crux.ts'
 
 const DEFAULT_OUT = './data'
 
 const USAGE = `Usage:
-  list  --out <dir> [--max-rank 100000] [--source <url|file>]
+  list  [--out ./data] [--max-rank 100000] [--source <url|file>]
         Build or extend the list of sites in <dir>. Safe to run again.
-  crawl --out <dir> [--concurrency 4] [--limit <n>] [--min-free-gb 10] [--site-timeout 60] [--max-site-mb 256]
+  list view [--out ./data] [--limit <n>]
+        Print the sites on the list, one "rank origin" per line.
+  crawl [--out ./data] [--concurrency 4] [--limit <n>] [--min-free-gb 10] [--site-timeout 60] [--max-site-mb 256]
         Scrape the sites on the list. Stop any time, run it again to continue.
   [--out <dir>] [url...]
         Scrape the given URLs (default https://example.com). Writes one folder per site to <dir>,
@@ -71,15 +73,22 @@ async function main(): Promise<number> {
 	const max_site_mb = whole_number('max-site-mb', values['max-site-mb'], 256)
 
 	if (command === 'list' || command === 'crawl') {
-		if (values.out === undefined) {
-			throw new Error(`\`${command}\` needs --out <dir>\n\n${USAGE}`)
+		const out = values.out ?? DEFAULT_OUT
+		if (command === 'list' && rest.length === 1 && rest[0] === 'view') {
+			await view_command({
+				out,
+				limit: values.limit === undefined ? undefined : whole_number('limit', values.limit, 1),
+				write: (text) => process.stdout.write(text),
+				log,
+			})
+			return 0
 		}
 		if (rest.length > 0) {
 			throw new Error(`Unexpected arguments: ${rest.join(' ')}`)
 		}
 		if (command === 'list') {
 			await list_command({
-				out: values.out,
+				out,
 				source: values.source ?? DEFAULT_SOURCE,
 				max_rank: whole_number('max-rank', values['max-rank'], 100_000),
 				log,
@@ -91,7 +100,7 @@ async function main(): Promise<number> {
 		process.on('SIGINT', () => stop_on_signal(controller))
 		process.on('SIGTERM', () => stop_on_signal(controller))
 		const result = await crawl_command({
-			out: values.out,
+			out,
 			concurrency: whole_number('concurrency', values.concurrency, 4),
 			...(values.limit === undefined ? {} : { limit: whole_number('limit', values.limit, 0, 1) }),
 			min_free_gb: whole_number('min-free-gb', values['min-free-gb'], 10, 0),

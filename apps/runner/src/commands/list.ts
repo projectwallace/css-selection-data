@@ -50,7 +50,7 @@ export async function view_command(options: ViewOptions): Promise<void> {
 	})
 	const db = open_db(path)
 	try {
-		const queue = create_queue(db)
+		const queue = create_queue(db, { lease_ms: 0, retry_before: 0 })
 		const sites = queue.list(options.limit)
 		options.write(sites.map((site) => `${site.rank}\t${site.origin}\n`).join(''))
 		options.log(`Showing ${sites.length} of ${queue.stats().total} sites`)
