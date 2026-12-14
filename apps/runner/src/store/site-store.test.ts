@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, test } from 'vitest'
@@ -66,7 +66,20 @@ test('writes css, sources, result and meta files', async () => {
 			rel: 'stylesheet',
 		},
 	])
-	expect(JSON.parse(await readFile(join(folder, 'meta.json'), 'utf8'))).toEqual(success.meta)
+	const files = ['1.css', '2.css', 'result.json', 'sources.json']
+	const sizes = await Promise.all(files.map(async (name) => (await stat(join(folder, name))).size))
+	const disk_bytes = sizes.reduce((sum, size) => sum + size, 0)
+	expect(JSON.parse(await readFile(join(folder, 'meta.json'), 'utf8'))).toEqual({
+		...success.meta,
+		disk_bytes,
+	})
+})
+
+test('returns the metadata with the size of the files, which is zero for a site without files', async () => {
+	const store = create_site_store(out)
+	expect((await store.write(success)).disk_bytes).toBeGreaterThan(40)
+	const failed = await store.write({ meta: meta({ status: 'failed', error: 'timeout' }) })
+	expect(failed).toEqual({ ...meta({ status: 'failed', error: 'timeout' }), disk_bytes: 0 })
 })
 
 test('a skipped site only gets a meta.json', async () => {

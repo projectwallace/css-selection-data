@@ -19,7 +19,8 @@ CREATE TABLE IF NOT EXISTS sites (
 	stylesheet_count INTEGER,
 	line_coverage_ratio REAL,
 	byte_coverage_ratio REAL,
-	folder TEXT
+	folder TEXT,
+	disk_bytes INTEGER
 ) STRICT;
 `
 
@@ -32,14 +33,17 @@ export function open_db(path: string): Db {
 	db.exec('PRAGMA synchronous = NORMAL')
 	db.exec('PRAGMA busy_timeout = 5000')
 	db.exec(SCHEMA)
-	// A database made before `position` existed
-	if (
-		!db
+	// A database made before these columns existed
+	const columns = new Set(
+		db
 			.prepare('PRAGMA table_info(sites)')
 			.all()
-			.some((column) => column.name === 'position')
-	) {
-		db.exec('ALTER TABLE sites ADD COLUMN position INTEGER')
+			.map((column) => column.name),
+	)
+	for (const column of ['position', 'disk_bytes']) {
+		if (!columns.has(column)) {
+			db.exec(`ALTER TABLE sites ADD COLUMN ${column} INTEGER`)
+		}
 	}
 	// Sites are handed out by rank, then by their place in the list file
 	db.exec('DROP INDEX IF EXISTS sites_queue')

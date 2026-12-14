@@ -7,6 +7,8 @@ import { start_server, type TestServer } from '../test-server.ts'
 import { open_db } from '../state/db.ts'
 import { crawl_command, type CrawlOptions } from './crawl.ts'
 import { list_command } from './list.ts'
+import { sleep } from '../sleep.ts'
+import { recording_reporter } from '../ui/test-reporter.ts'
 
 const page = '<style>a{color:red}p{margin:0}</style><a>x</a>'
 let servers: TestServer[]
@@ -56,7 +58,7 @@ function options(overrides: Partial<CrawlOptions> = {}): CrawlOptions {
 		site_timeout_s: 2,
 		max_site_mb: 256,
 		signal: new AbortController().signal,
-		log: () => {},
+		reporter: recording_reporter(),
 		...overrides,
 	}
 }
@@ -153,5 +155,72 @@ test('refuses to run without a list', async () => {
 		await expect(crawl_command(options({ out: empty }))).rejects.toThrow(/list/)
 	} finally {
 		await rm(empty, { recursive: true, force: true })
+	}
+})
+
+test('tells the reporter how the crawl goes, and how it ended', { timeout: 60_000 }, async () => {
+	const dir = await mkdtemp(join(tmpdir(), 'crawl-report-'))
+	const server = await start_server(
+		new Hono().get('/', async (c) => {
+			await sleep(300)
+			return c.html(page)
+		}),
+	)
+	try {
+		await writeFile(join(dir, 'list.csv'), ['origin,rank', `${server.origin},1000`].join('\n'))
+		await list_command({
+			out: dir,
+			source: join(dir, 'list.csv'),
+			max_rank: 1_000_000,
+			log: () => {},
+		})
+		const reporter = recording_reporter(50)
+		await crawl_command(options({ out: dir, reporter, min_free_gb: 1 }))
+
+		expect(reporter.started).toEqual([{ out: dir, concurrency: 3 }])
+		// While the site was being scraped it was on the list of active sites
+		expect(
+			reporter.views.some((view) => view.active.some((site) => site.origin === server.origin)),
+		).toBe(true)
+		const first = reporter.views[0]!
+		expect(first).toMatchObject({ out: dir, concurrency: 3, stopping: false, stats: { total: 1 } })
+		expect(first.free_bytes).toBeGreaterThan(0)
+		expect(first.min_free_bytes).toBe(1024 ** 3)
+
+		expect(reporter.summaries).toHaveLength(1)
+		expect(reporter.summaries[0]).toMatchObject({
+			reason: 'drained',
+			processed: 1,
+			stats: { success: 1, pending: 0 },
+		})
+		expect(reporter.summaries[0]!.stats.disk_bytes).toBeGreaterThan(0)
+		expect(reporter.closed).toBe(1)
+	} finally {
+		await server.close()
+		await rm(dir, { recursive: true, force: true })
+	}
+})
+
+test('a reporter that breaks does not stop the crawl', { timeout: 60_000 }, async () => {
+	const dir = await mkdtemp(join(tmpdir(), 'crawl-report-'))
+	const server = await start_server(new Hono().get('/', (c) => c.html(page)))
+	try {
+		await writeFile(join(dir, 'list.csv'), ['origin,rank', `${server.origin},1000`].join('\n'))
+		await list_command({
+			out: dir,
+			source: join(dir, 'list.csv'),
+			max_rank: 1_000_000,
+			log: () => {},
+		})
+		const reporter = recording_reporter()
+		reporter.update = () => {
+			throw new Error('terminal went away')
+		}
+		const result = await crawl_command(options({ out: dir, reporter }))
+		expect(result).toEqual({ processed: 1, reason: 'drained' })
+		expect(reporter.logs).toContain('could not show progress: terminal went away')
+	} finally {
+		await server.close()
+		await rm(dir, { recursive: true, force: true })
 	}
 })

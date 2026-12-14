@@ -1,15 +1,18 @@
 import { mkdir } from 'node:fs/promises'
 import { join } from 'node:path'
 import { create_browser_pool, type BrowserPool } from '../crawl/browser-pool.ts'
-import { create_disk_guard } from '../crawl/disk-guard.ts'
+import { create_disk_guard, free_disk_bytes } from '../crawl/disk-guard.ts'
+import { error_message } from '../crawl/outcomes.ts'
 import { run_pool, type PoolResult } from '../crawl/pool.ts'
-import { format_progress } from '../crawl/progress.ts'
 import { run_site } from '../crawl/site-run.ts'
 import { sleep } from '../sleep.ts'
 import { open_db } from '../state/db.ts'
 import { create_queue, type SiteQueue } from '../state/queue.ts'
 import { reconcile } from '../state/reconcile.ts'
 import { create_site_store } from '../store/site-store.ts'
+import type { Breakdown, QueueStats } from '../types.ts'
+import { create_tracker, type Tracker } from '../ui/tracker.ts'
+import type { Reporter } from '../ui/reporter.ts'
 
 export type CrawlOptions = {
 	out: string
@@ -19,19 +22,68 @@ export type CrawlOptions = {
 	site_timeout_s: number
 	max_site_mb: number
 	signal: AbortSignal
-	log: (message: string) => void
-	progress_interval_ms?: number
+	reporter: Reporter
 	// Only for tests
 	browsers?: BrowserPool
 }
 
-function report_progress(log: (message: string) => void, queue: SiteQueue, concurrency: number) {
-	log(format_progress(queue.stats(), concurrency))
+// `{ key: value }` when there is a value, so optional properties never hold `undefined`
+function optional<K extends string, V>(key: K, value: V | undefined): { [P in K]?: V } {
+	return value === undefined ? {} : ({ [key]: value } as { [P in K]: V })
+}
+
+// Counting the whole table is too much work to do every second
+const DB_REFRESH_MS = 2_000
+
+type ReportDeps = {
+	queue: SiteQueue
+	tracker: Tracker
+	options: CrawlOptions
+	min_free_bytes: number
+}
+
+// Shows how the crawl is going. Reporting is nice to have: whatever goes wrong in it must never get in the way
+// of the crawl, and a slow report is skipped, not queued up.
+function create_report({ queue, tracker, options, min_free_bytes }: ReportDeps) {
+	const { out, reporter } = options
+	let counts: { stats: QueueStats; breakdown: Breakdown; at: number } | undefined
+	let reporting = false
+	return async () => {
+		if (reporting) {
+			return
+		}
+		reporting = true
+		try {
+			if (!counts || Date.now() - counts.at >= DB_REFRESH_MS) {
+				counts = { stats: queue.stats(), breakdown: queue.breakdown(), at: Date.now() }
+			}
+			const rate = tracker.rate()
+			reporter.update({
+				out,
+				concurrency: options.concurrency,
+				elapsed_ms: tracker.elapsed_ms(),
+				stats: counts.stats,
+				breakdown: counts.breakdown,
+				...(rate === undefined ? {} : { rate }),
+				active: tracker.active(),
+				...optional('free_bytes', await free_disk_bytes(out)),
+				min_free_bytes,
+				stopping: options.signal.aborted,
+			})
+		} catch (error) {
+			reporter.log(`could not show progress: ${error_message(error)}`)
+		} finally {
+			reporting = false
+		}
+	}
 }
 
 // Works down the list until it is empty, the disk is nearly full, or it is stopped. Start it again any time to continue.
 export async function crawl_command(options: CrawlOptions): Promise<PoolResult> {
-	const { out, log } = options
+	const { out, reporter } = options
+	function log(message: string) {
+		reporter.log(message)
+	}
 	await mkdir(out, { recursive: true })
 	const db = open_db(join(out, 'state.sqlite'))
 	const browsers = options.browsers ?? create_browser_pool()
@@ -53,31 +105,41 @@ export async function crawl_command(options: CrawlOptions): Promise<PoolResult> 
 			log(`Recovered ${adopted} finished sites from disk, removed ${cleaned} unfinished folders`)
 		}
 
-		report_progress(log, queue, options.concurrency)
-		timer = setInterval(
-			() => report_progress(log, queue, options.concurrency),
-			options.progress_interval_ms ?? 30_000,
-		)
+		const min_free_bytes = options.min_free_gb * 1024 ** 3
+		const tracker = create_tracker()
+		const report = create_report({ queue, tracker, options, min_free_bytes })
+		reporter.start({ out, concurrency: options.concurrency })
+		await report()
+		timer = setInterval(() => void report(), reporter.interval_ms)
 
 		const limits = { site_timeout_ms, max_site_bytes: options.max_site_mb * 1024 * 1024 }
 		const result = await run_pool({
 			queue,
 			store,
 			run_site: (site) => run_site(site, browsers, limits),
-			disk: create_disk_guard({ path: out, min_free_bytes: options.min_free_gb * 1024 ** 3 }),
+			disk: create_disk_guard({ path: out, min_free_bytes }),
 			concurrency: options.concurrency,
 			signal: options.signal,
 			...(options.limit === undefined ? {} : { limit: options.limit }),
 			log,
+			on_start: (site) => tracker.start(site.origin),
+			on_end: (site) => tracker.end(site.origin),
+			on_done: () => tracker.finish(),
 			on_stall: () => browsers.restart(),
 		})
-		report_progress(log, queue, options.concurrency)
-		log(
-			`Stopped: ${result.reason}${result.message ? ` (${result.message})` : ''}, ${result.processed} sites this run`,
-		)
+		clearInterval(timer)
+		reporter.stop({
+			reason: result.reason,
+			...optional('message', result.message),
+			processed: result.processed,
+			elapsed_ms: tracker.elapsed_ms(),
+			stats: queue.stats(),
+			breakdown: queue.breakdown(),
+		})
 		return result
 	} finally {
 		clearInterval(timer)
+		reporter.close()
 		// A browser that hangs on close must not keep the process alive
 		await Promise.race([browsers.close(), sleep(10_000)])
 		db.close()
