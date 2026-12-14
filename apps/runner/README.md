@@ -20,6 +20,19 @@ Run it from this folder, or from the repo root with `pnpm --filter @projectwalla
 
 The browser identifies itself with the scraper's user agent. URLs that disallow it through `robots.txt` or a robots meta tag are logged to stderr (`skipped <url> (<reason>)`) and left out of the output. Otherwise the output is an array with one `ScrapeResult` per URL: `{ url, analysis, coverage }`. See the [scraper README](../../packages/scraper/README.md) for the shape.
 
+## The list of sites
+
+`list` builds the list of sites to scrape, from the [Chrome UX Report](https://almanac.httparchive.org/en/2025/methodology#chrome-ux-report) top list: a monthly CSV with the columns `origin,rank` (`rank` is a bucket: 1000, 5000, 10000, ...). The list is stored in `<dir>/state.sqlite`.
+
+```sh
+pnpm start list --out ./data
+```
+
+- `--max-rank <n>`: only origins in the top `n` (default 100000)
+- `--source <url|file>`: where to read the list from, a (gzipped) CSV
+- The download is cached per month in `<dir>/cache`. Running `list` again changes nothing; raising `--max-rank` or a new month only adds the new origins, existing rows are kept. A download that is not a valid list is rejected and leaves the list untouched.
+- Every origin is one site: `example.com` and `www.example.com` are separate entries, and only the homepage will be scraped.
+
 ## Development
 
 ```sh
