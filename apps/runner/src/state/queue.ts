@@ -4,11 +4,14 @@ import { transaction, type Db } from './db.ts'
 export interface SiteQueue {
 	// Adds origins that are not known yet. Existing rows and their progress stay untouched. Returns how many were added.
 	upsert(rows: Site[]): number
+	// The sites on the list by rank, then origin. All of them without a limit.
+	list(limit?: number): Site[]
 	stats(): QueueStats
 }
 
 export function create_queue(db: Db): SiteQueue {
 	const insert = db.prepare('INSERT OR IGNORE INTO sites (origin, rank) VALUES (?, ?)')
+	const select_list = db.prepare('SELECT origin, rank FROM sites ORDER BY rank, origin LIMIT ?')
 
 	return {
 		upsert(rows) {
@@ -19,6 +22,12 @@ export function create_queue(db: Db): SiteQueue {
 				}
 				return added
 			})
+		},
+
+		list(limit) {
+			// A negative LIMIT means no limit in SQLite
+			const rows = select_list.all(limit ?? -1)
+			return rows.map((row) => ({ origin: String(row.origin), rank: Number(row.rank) }))
 		},
 
 		stats() {

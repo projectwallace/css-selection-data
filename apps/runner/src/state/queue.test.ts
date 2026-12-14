@@ -44,6 +44,17 @@ test('upserting keeps the rank and progress of a known origin', () => {
 	expect(queue.stats()).toEqual({ total: 3, pending: 2 })
 })
 
+test('lists the sites by rank, then origin, optionally limited', () => {
+	const queue = create_queue(db)
+	queue.upsert(rows)
+	expect(queue.list()).toEqual([
+		{ origin: 'https://a.test', rank: 1000 },
+		{ origin: 'https://c.test', rank: 1000 },
+		{ origin: 'https://b.test', rank: 5000 },
+	])
+	expect(queue.list(2).map((site) => site.origin)).toEqual(['https://a.test', 'https://c.test'])
+})
+
 test('an empty queue has no sites', () => {
 	expect(create_queue(db).stats()).toEqual({ total: 0, pending: 0 })
 })
