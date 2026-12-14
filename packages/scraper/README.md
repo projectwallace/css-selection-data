@@ -3,6 +3,8 @@
 Scrapes the CSS of a page with Playwright and returns summaries of it:
 
 - `analysis`: [css-analyzer](https://github.com/projectwallace/css-analyzer) results per collector as plain JSON (the analyzer's `Map`s become objects; `unique` maps each value to its count) with `total`, `total_unique`, `uniqueness_ratio`, plus a `summary` for numeric counts and for specificity, including nested results such as `selectors.complexity` and `atrules.media`. Values are lowercased with the analyzer's `normalize` option. No locations or sequences.
+- `http_status`: the status of the page's response (`undefined` when there was none, e.g. a `data:` URL). The page is still scraped when the status is 4xx/5xx.
+- `sources`: the raw CSS as collected by css-scraper, one `{ type, url, css, ... }` entry per stylesheet.
 - `coverage`: [css-code-coverage](https://github.com/projectwallace/css-code-coverage) line and byte coverage, for the whole page and per stylesheet. These are measured on prettified CSS, so bytes are not the shipped file size.
 
 The CSS itself is collected with [css-scraper](https://github.com/projectwallace/css-scraper).
@@ -21,7 +23,10 @@ await browser.close()
 
 if (is_skipped(result)) {
 	result.skip_reason // 'robots.txt' | 'robots-meta'
+	result.http_status // number, only known for 'robots-meta'
 } else {
+	result.http_status // 200
+	result.sources[0].css // 'a { color: red }'
 	result.analysis.colors.unique // { red: 3, '#fff': 1 }
 	result.coverage.line_coverage_ratio // 0.57
 	result.coverage.stylesheets // [{ url, total_lines, covered_lines, ... }]

@@ -1,0 +1,162 @@
+import { mkdtemp, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, beforeEach, expect, test } from 'vitest'
+import type { SiteMeta } from '../types.ts'
+import { open_db, type Db } from './db.ts'
+import { create_queue, MAX_ATTEMPTS, type QueueOptions } from './queue.ts'
+
+let dir: string
+let db: Db
+beforeEach(async () => {
+	dir = await mkdtemp(join(tmpdir(), 'queue-'))
+	db = open_db(join(dir, 'state.sqlite'))
+})
+afterEach(async () => {
+	db.close()
+	await rm(dir, { recursive: true, force: true })
+})
+
+let time = 1_000_000
+function queue(overrides: Partial<QueueOptions> = {}) {
+	return create_queue(db, {
+		lease_ms: 60_000,
+		retry_before: Infinity,
+		now: () => time,
+		...overrides,
+	})
+}
+
+function meta(origin: string, overrides: Partial<SiteMeta> = {}): SiteMeta {
+	return {
+		origin,
+		rank: 1000,
+		status: 'success',
+		http_status: 200,
+		duration_ms: 100,
+		scraped_at: '2026-01-01T00:00:00.000Z',
+		css_bytes: 1,
+		stylesheet_count: 1,
+		line_coverage_ratio: 0.5,
+		byte_coverage_ratio: 0.5,
+		folder: 'sites/x',
+		...overrides,
+	}
+}
+
+const rows = [
+	{ origin: 'https://b.test', rank: 5000 },
+	{ origin: 'https://a.test', rank: 1000 },
+	{ origin: 'https://c.test', rank: 1000 },
+]
+
+test('upserting twice adds nothing and keeps progress', () => {
+	const q = queue()
+	expect(q.upsert(rows)).toBe(3)
+	const site = q.claim()!
+	q.record(meta(site.origin))
+	expect(q.upsert(rows)).toBe(0)
+	expect(q.upsert([...rows, { origin: 'https://d.test', rank: 10 }])).toBe(1)
+	expect(q.stats()).toMatchObject({ total: 4, success: 1, pending: 3 })
+})
+
+test('claims by rank, then origin, and never hands out a site twice', () => {
+	const q = queue()
+	q.upsert(rows)
+	expect([q.claim()?.origin, q.claim()?.origin, q.claim()?.origin, q.claim()]).toEqual([
+		'https://a.test',
+		'https://c.test',
+		'https://b.test',
+		undefined,
+	])
+})
+
+test('two queues on the same file never claim the same site', () => {
+	const other = create_queue(open_db(join(dir, 'state.sqlite')), {
+		lease_ms: 60_000,
+		retry_before: Infinity,
+		now: () => time,
+		owner: 'other',
+	})
+	const q = queue()
+	q.upsert(Array.from({ length: 50 }, (_, i) => ({ origin: `https://${i}.test`, rank: i })))
+	const claimed: string[] = []
+	for (let i = 0; i < 25; i++) {
+		claimed.push(q.claim()!.origin, other.claim()!.origin)
+	}
+	expect(new Set(claimed).size).toBe(50)
+	expect(q.claim()).toBeUndefined()
+})
+
+test('an expired claim becomes available again, a live one does not', () => {
+	const q = queue()
+	q.upsert([rows[1]!])
+	expect(q.claim()).toBeDefined()
+	time += 59_000
+	expect(q.claim()).toBeUndefined()
+	time += 2_000
+	expect(q.claim()?.origin).toBe('https://a.test')
+})
+
+test('a crashing site stops being handed out after MAX_ATTEMPTS and ends up failed', () => {
+	const q = queue()
+	q.upsert([rows[1]!])
+	for (let i = 0; i < MAX_ATTEMPTS; i++) {
+		expect(q.claim()).toBeDefined()
+		time += 61_000
+	}
+	expect(q.claim()).toBeUndefined()
+	expect(q.stats()).toMatchObject({ claimed: 0, failed: 1, failed_final: 1 })
+})
+
+test('failed sites are only retried by a later run, up to MAX_ATTEMPTS', () => {
+	const first_run = queue({ retry_before: time })
+	first_run.upsert([rows[1]!])
+	const site = first_run.claim()!
+	first_run.record(meta(site.origin, { status: 'failed', error: 'timeout' }))
+	expect(first_run.claim()).toBeUndefined()
+
+	time += 1000
+	for (let run = 1; run < MAX_ATTEMPTS; run++) {
+		const next_run = queue({ retry_before: time })
+		expect(next_run.claim()?.origin).toBe(site.origin)
+		next_run.record(meta(site.origin, { status: 'failed', error: 'timeout' }))
+		time += 1000
+	}
+	expect(queue({ retry_before: time }).claim()).toBeUndefined()
+	expect(queue().stats()).toMatchObject({ failed: 1, failed_final: 1 })
+})
+
+test('release puts a site back, optionally refunding the attempt', () => {
+	const q = queue()
+	q.upsert([rows[1]!])
+	q.claim()
+	q.release('https://a.test', { refund: true })
+	expect(q.stats()).toMatchObject({ pending: 1, claimed: 0 })
+	expect(db.prepare('SELECT attempts FROM sites').get()).toEqual({ attempts: 0 })
+	q.claim()
+	q.release('https://a.test', { refund: false })
+	expect(db.prepare('SELECT attempts FROM sites').get()).toEqual({ attempts: 1 })
+})
+
+test('adopt fills in a finished site but never overwrites a final result', () => {
+	const q = queue()
+	q.upsert([rows[1]!])
+	expect(q.adopt(meta('https://a.test'))).toBe(true)
+	expect(q.adopt(meta('https://a.test', { http_status: 500 }))).toBe(false)
+	expect(db.prepare('SELECT http_status, status FROM sites').get()).toEqual({
+		http_status: 200,
+		status: 'success',
+	})
+	expect(q.adopt(meta('https://unknown.test'))).toBe(false)
+})
+
+test('stats report the median duration of successful scrapes', () => {
+	const q = queue()
+	q.upsert([...rows])
+	for (const duration of [300, 100, 200]) {
+		const site = q.claim()!
+		q.record(meta(site.origin, { duration_ms: duration }))
+	}
+	expect(q.stats()).toMatchObject({ success: 3, median_duration_ms: 200 })
+})

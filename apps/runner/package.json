@@ -7,7 +7,7 @@
 	"author": "Bart Veneman",
 	"type": "module",
 	"scripts": {
-		"start": "node src/index.ts",
+		"start": "node --disable-warning=ExperimentalWarning src/index.ts",
 		"test": "vitest --coverage",
 		"check": "tsc",
 		"lint": "oxlint && oxfmt --check",

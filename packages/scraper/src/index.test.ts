@@ -47,6 +47,21 @@ test('scrapes analysis and coverage of a page', { timeout: 15_000 }, async () =>
 	}
 })
 
+test('returns the http status and the raw css sources', { timeout: 15_000 }, async () => {
+	const server = await start_server(site(page_html).get('/missing', (c) => c.html(page_html, 404)))
+	try {
+		const ok = (await scrape(page, `${server.origin}/`)) as ScrapeResult
+		expect(ok.http_status).toBe(200)
+		expect(ok.sources.map((source) => source.type).toSorted()).toEqual(['link', 'style'])
+		expect(ok.sources.find((source) => source.type === 'link')?.css).toBe(css)
+
+		const missing = (await scrape(page, `${server.origin}/missing`)) as ScrapeResult
+		expect(missing.http_status).toBe(404)
+	} finally {
+		await server.close()
+	}
+})
+
 test('skips a page that robots.txt disallows without requesting it', async () => {
 	const server = await start_server(
 		site(page_html).get('/robots.txt', (c) => c.text(`User-agent: ${BOT_NAME}\nDisallow: /`)),
@@ -71,6 +86,7 @@ test.each([
 	try {
 		expect(await scrape(page, `${server.origin}/`)).toEqual({
 			url: `${server.origin}/`,
+			http_status: 200,
 			skip_reason: 'robots-meta',
 		})
 	} finally {
