@@ -114,7 +114,8 @@ export function create_site_store(out: string): SiteStore {
 			for (const name of names.filter((name) => LEFTOVER.test(name))) {
 				try {
 					const { mtimeMs } = await stat(join(sites, name))
-					if (Date.now() - mtimeMs < min_age_ms) {
+					// mtimeMs has sub-millisecond precision, Date.now() does not: a new folder could seem to be from the future
+					if (Date.now() - Math.floor(mtimeMs) < min_age_ms) {
 						continue
 					}
 					await rm(join(sites, name), { recursive: true, force: true })

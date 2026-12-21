@@ -18,7 +18,7 @@
 		"@clack/prompts": "^1.9.0",
 		"@projectwallace/css-selection-scraper": "workspace:*",
 		"citty": "^0.2.2",
-		"playwright": "^1.65.1"
+		"playwright": "^1.66.0"
 	},
 	"devDependencies": {
 		"@hono/node-server": "^2.1.11",
