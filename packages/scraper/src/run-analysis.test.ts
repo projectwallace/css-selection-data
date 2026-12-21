@@ -14,9 +14,7 @@ test('returns the same as analyzing on the main thread', async () => {
 })
 
 test('rejects when the analysis throws', async () => {
-	await expect(run_analysis({ css: undefined as never, coverage })).rejects.toThrow(
-		/undefined/,
-	)
+	await expect(run_analysis({ css: undefined as never, coverage })).rejects.toThrow(/undefined/)
 })
 
 test('does not start when already aborted', async () => {
