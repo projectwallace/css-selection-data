@@ -111,7 +111,11 @@ test(
 				},
 			}),
 		}
-		const hang = never_finishes
+		let signal: AbortSignal | undefined
+		function hang(_page: Page, _url: string, options: { signal: AbortSignal }) {
+			signal = options.signal
+			return never_finishes()
+		}
 		const started = Date.now()
 		const { meta } = await run_site(
 			{ origin: 'https://slow.test', rank: 1 },
@@ -122,6 +126,7 @@ test(
 		expect(meta).toMatchObject({ status: 'failed', error: 'timed out after 0s' })
 		expect(Date.now() - started).toBeLessThan(2_000)
 		expect(closed).toBe(true)
+		expect(signal?.aborted).toBe(true)
 	},
 )
 

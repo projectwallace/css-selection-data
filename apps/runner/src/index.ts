@@ -20,7 +20,7 @@ const limit_args = {
 		type: 'string',
 		description: 'Seconds one site may take',
 		valueHint: 'seconds',
-		default: '60',
+		default: '20',
 	},
 	'max-site-mb': {
 		type: 'string',
@@ -160,7 +160,7 @@ const crawl = defineCommand({
 				concurrency: whole_number('concurrency', args.concurrency, 4),
 				...(args.limit === undefined ? {} : { limit: whole_number('limit', args.limit, 1) }),
 				min_free_gb: whole_number('min-free-gb', args['min-free-gb'], 10, 0),
-				site_timeout_s: whole_number('site-timeout', args['site-timeout'], 60),
+				site_timeout_s: whole_number('site-timeout', args['site-timeout'], 20),
 				max_site_mb: whole_number('max-site-mb', args['max-site-mb'], 256),
 				signal: controller.signal,
 				reporter,
@@ -190,7 +190,7 @@ const scrape = defineCommand({
 					...(args.out === undefined ? {} : { out: args.out }),
 					pages,
 					limits: {
-						site_timeout_ms: whole_number('site-timeout', args['site-timeout'], 60) * 1000,
+						site_timeout_ms: whole_number('site-timeout', args['site-timeout'], 20) * 1000,
 						max_site_bytes: whole_number('max-site-mb', args['max-site-mb'], 256) * 1024 * 1024,
 					},
 					log,

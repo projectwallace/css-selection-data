@@ -20,7 +20,11 @@ export type Limits = {
 	max_site_bytes: number
 }
 
-export type ScrapeFn = (page: Page, url: string) => Promise<ScrapeResult | SkippedResult>
+export type ScrapeFn = (
+	page: Page,
+	url: string,
+	options: { signal: AbortSignal },
+) => Promise<ScrapeResult | SkippedResult>
 
 const CLOSE_TIMEOUT_MS = 10_000
 
@@ -59,8 +63,9 @@ export async function run_site(
 			},
 		)
 	}
+	const controller = new AbortController()
 	try {
-		const scraping = scrape_fn(session.page, url)
+		const scraping = scrape_fn(session.page, url, { signal: controller.signal })
 		// If the watchdog wins, this promise rejects later (when the page is closed): that is expected
 		scraping.catch(() => {})
 		const result = await race_timeout(
@@ -109,6 +114,8 @@ export async function run_site(
 	} catch (error) {
 		return failed_outcome(site, error, started)
 	} finally {
+		// Kills the analysis if it is still busy
+		controller.abort()
 		await close_quietly(session)
 	}
 }

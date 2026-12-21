@@ -33,6 +33,10 @@ if (is_skipped(result)) {
 }
 ```
 
+The CSS is collected once the network is idle, or after 8 seconds when a page keeps making requests (ads, analytics, polling). CSS that loads later than that is missed.
+
+The analysis runs in a worker thread, so slow CSS doesn't block your process. Pass a signal to stop it: `scrape(page, url, { signal })`. The signal does not stop the page from loading; close the page for that.
+
 CSS coverage only works in Chromium. A stylesheet that is inline in the page is reported under the page's URL.
 
 ## Robots rules

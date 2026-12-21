@@ -1,8 +1,9 @@
 import { collect_css, track_css_responses, type CSSSource } from '@projectwallace/css-scraper'
-import type { Page, Route } from 'playwright'
-import { summarize_analysis, type AnalysisSummary } from './analysis.ts'
-import { summarize_coverage, type CoverageSummary } from './coverage.ts'
+import { errors, type Page, type Route } from 'playwright'
+import type { AnalysisSummary } from './analysis.ts'
+import type { CoverageSummary } from './coverage.ts'
 import { is_allowed_by_robots_txt, meta_disallows } from './robots.ts'
+import { run_analysis } from './run-analysis.ts'
 
 export { BOT_NAME, create_user_agent } from './robots.ts'
 
@@ -47,8 +48,27 @@ function skip_heavy_resources(route: Route) {
 		: route.fallback()
 }
 
+const NETWORK_IDLE_TIMEOUT_MS = 8_000
+
+// Gives late stylesheets a chance to load. Pages with ads, analytics or polling may never go idle, so after
+// a while we carry on with the CSS that is there.
+async function wait_for_network_idle(page: Page): Promise<void> {
+	try {
+		await page.waitForLoadState('networkidle', { timeout: NETWORK_IDLE_TIMEOUT_MS })
+	} catch (error) {
+		if (!(error instanceof errors.TimeoutError)) {
+			throw error
+		}
+	}
+}
+
 // CSS coverage is only available in Chromium. Create the page with the user agent from create_user_agent().
-export async function scrape(page: Page, url: string): Promise<ScrapeResult | SkippedResult> {
+// Abort `signal` to stop an analysis that takes too long. It does not stop the page: close that yourself.
+export async function scrape(
+	page: Page,
+	url: string,
+	{ signal }: { signal?: AbortSignal } = {},
+): Promise<ScrapeResult | SkippedResult> {
 	if (!(await is_allowed_by_robots_txt(page, url))) {
 		return { url, skip_reason: 'robots.txt' }
 	}
@@ -63,7 +83,7 @@ export async function scrape(page: Page, url: string): Promise<ScrapeResult | Sk
 			await page.coverage.stopCSSCoverage()
 			return { url, http_status, skip_reason: 'robots-meta' }
 		}
-		await page.waitForLoadState('networkidle')
+		await wait_for_network_idle(page)
 		const sources = await collect_css(page, css_responses)
 		const entries = await page.coverage.stopCSSCoverage()
 		const coverage = entries.flatMap(({ url, text, ranges }) =>
@@ -71,13 +91,8 @@ export async function scrape(page: Page, url: string): Promise<ScrapeResult | Sk
 		)
 		// Analyze the CSS as shipped (scraped by css-scraper), not the prettified text of the coverage report
 		const css = sources.map((source) => source.css).join('\n')
-		return {
-			url,
-			http_status,
-			sources,
-			analysis: summarize_analysis(css),
-			coverage: summarize_coverage(coverage),
-		}
+		const summaries = await run_analysis({ css, coverage }, signal)
+		return { url, http_status, sources, ...summaries }
 	} finally {
 		await page.unroute('**/*', skip_heavy_resources)
 	}

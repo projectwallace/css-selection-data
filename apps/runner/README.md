@@ -39,7 +39,7 @@ Prints the sites on the list by rank, one `rank origin` per line (separated by a
 - `--concurrency <n>`: sites scraped at the same time (default 4)
 - `--limit <n>`: stop after `n` sites
 - `--min-free-gb <n>`: stop cleanly when the disk has less free space (default 10)
-- `--site-timeout <s>`: give up on a site after this many seconds (default 60)
+- `--site-timeout <s>`: give up on a site after this many seconds (default 20)
 - `--max-site-mb <n>`: sites whose CSS and result are bigger are skipped as `too_large` (default 256)
 
 You can run a second `crawl` on the same `<dir>` in parallel, sites are never scraped twice. A site that fails (timeout, DNS error, crash) is recorded as `failed` and retried by a later run, up to 3 attempts in total. A page that answers with 4xx/5xx is scraped like any other; its `http_status` is in the metadata.
@@ -85,7 +85,7 @@ flowchart TD
 ```
 
 - The site folders are the source of truth for finished sites; `state.sqlite` is the work queue and an index. A folder is written to a temporary name and renamed, so a crash never leaves a half-written site.
-- One site can never stop the crawl: every site has its own browser context and a watchdog, and a timeout, crash, bad page or failing write is recorded as `failed` for that site only. After many failures in a row the workers back off (the network is probably down). If the browser cannot start at all the crawl stops with an error, and the sites are not marked as failed.
+- One site can never stop the crawl: every site has its own browser context, a worker thread for the analysis (so slow CSS can be cut off) and a watchdog, and a timeout, crash, bad page or failing write is recorded as `failed` for that site only. After many failures in a row the workers back off (the network is probably down). If the browser cannot start at all the crawl stops with an error, and the sites are not marked as failed.
 - Claims on the queue are leases: a killed process leaves sites that become available again after a few minutes. On start, finished folders whose row was never updated are picked up from disk.
 - Showing progress can never get in the way of the crawl: `crawl` hands the reporter plain numbers, and an error in the reporter is logged and ignored. `ui/dashboard.ts` is a pure function from numbers to lines, so it is tested without a terminal.
 - Each module has one job and gets its collaborators passed in: only `state/db.ts` uses SQLite, only `store/` touches the `sites` folders, only `crawl/browser-pool.ts` uses Playwright.
