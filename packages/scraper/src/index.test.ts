@@ -62,6 +62,18 @@ test('returns the http status and the raw css sources', { timeout: 15_000 }, asy
 	}
 })
 
+test('scrapes a page that never goes network-idle', { timeout: 20_000 }, async () => {
+	const polling = "<script>setInterval(() => fetch('/poll'), 100)</script>"
+	const server = await start_server(site(`${page_html}${polling}`).get('/poll', (c) => c.text('')))
+	try {
+		const result = (await scrape(page, `${server.origin}/`)) as ScrapeResult
+		expect(result.sources.find((source) => source.type === 'link')?.css).toBe(css)
+		expect(result.coverage.total_stylesheets).toBe(2)
+	} finally {
+		await server.close()
+	}
+})
+
 test('skips a page that robots.txt disallows without requesting it', async () => {
 	const server = await start_server(
 		site(page_html).get('/robots.txt', (c) => c.text(`User-agent: ${BOT_NAME}\nDisallow: /`)),
