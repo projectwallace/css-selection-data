@@ -14,10 +14,10 @@ Then run two commands from this folder (or from the repo root with `pnpm --filte
 
 ```sh
 pnpm start list    # once: build the list of sites
-pnpm start crawl   # long running: scrape the list
+pnpm start crawl   # long running: scrape the list into R2 (or add --store disk)
 ```
 
-Everything is kept in `--out`, which defaults to `./data` (in `.gitignore`) for all commands. `crawl` is the one that fills the disk. Press Ctrl-C to stop (running sites finish first; press it again to stop right now) and run the same command to continue. It ends when the list is done, or when free disk space drops below `--min-free-gb`.
+`crawl` uploads the sites to Cloudflare R2 by default: do [the setup](#setup-once) first, or pass `--store disk`. The list and `state.sqlite` are kept in `--out`, which defaults to `./data` (in `.gitignore`) for all commands; with `--store disk` the sites go there too. Press Ctrl-C to stop (running sites finish first; press it again to stop right now) and run the same command to continue. It ends when the list is done, or when free disk space drops below `--min-free-gb`.
 
 ### `list`
 
@@ -41,15 +41,15 @@ Prints the sites on the list by rank, one `rank origin` per line (separated by a
 - `--min-free-gb <n>`: stop cleanly when the disk has less free space (default 10)
 - `--site-timeout <s>`: give up on a site after this many seconds (default 20)
 - `--max-site-mb <n>`: sites whose CSS and result are bigger are skipped as `too_large` (default 256)
-- `--store <disk|r2>`: where the site files go (default `disk`). With `r2` every site is uploaded as one archive to the bucket in `.env` and nothing is written to `<dir>/sites`; the list and `state.sqlite` stay in `<dir>`, and a copy of `state.sqlite` is uploaded when the crawl stops. If R2 cannot be reached the crawl stops cleanly and the site is given back, so no sites are marked as failed. See [below](#storing-the-sites-in-cloudflare-r2).
+- `--store <r2|disk>`: where the site files go (default `r2`, which needs [the R2 setup](#setup-once); `disk` writes `<dir>/sites` instead). With `r2` every site is uploaded as one archive to the bucket in `.env` and nothing is written to `<dir>/sites`; the list and `state.sqlite` stay in `<dir>`, and a copy of `state.sqlite` is uploaded when the crawl stops. If R2 cannot be reached the crawl stops cleanly and the site is given back, so no sites are marked as failed. See [below](#storing-the-sites-in-cloudflare-r2).
 
 You can run a second `crawl` on the same `<dir>` in parallel, sites are never scraped twice. A site that fails (timeout, DNS error, crash) is recorded as `failed` and retried by a later run, up to 3 attempts in total. A page that answers with 4xx/5xx is scraped like any other; its `http_status` is in the metadata.
 
-In a terminal `crawl` shows a live dashboard that updates every second: progress and ETA, how many sites are being scraped (and which), the results with the reasons for skips and failures, and how much data is on disk and how much space is left. The success rate is scraped sites out of scraped plus failed ones; skipped sites are not counted as failures. When the output is not a terminal (a pipe, CI, a log file) it writes one plain line every 30 seconds instead. A summary is printed when it stops.
+In a terminal `crawl` shows a live dashboard that updates every second: progress and ETA, how many sites are being scraped (and which), the results with the reasons for skips and failures, and how much data is stored: in R2 the size of the bucket and how much of the free 10 GB is left (and the estimated monthly cost above it), on disk the data written and the free space. The success rate is scraped sites out of scraped plus failed ones; skipped sites are not counted as failures. When the output is not a terminal (a pipe, CI, a log file) it writes one plain line every 30 seconds instead. A summary is printed when it stops.
 
 ### `scrape [--out <dir>] [--store r2] [url...]`
 
-Scrapes the given URLs (default `https://example.com`; `pnpm start https://example.com` works too). Without `--out` the output is a JSON array with `{ url, http_status, analysis, coverage }` per URL on stdout; skipped and failed URLs are logged to stderr (`skipped <url> (<reason>)`, `failed <url> (<error>)`) and left out. With `--out` the same folders as `crawl` are written, one per origin; with `--store r2` the same archives as `crawl --store r2`. Exits with 1 when a URL failed.
+Scrapes the given URLs (default `https://example.com`; `pnpm start https://example.com` works too). Without `--out` the output is a JSON array with `{ url, http_status, analysis, coverage }` per URL on stdout; skipped and failed URLs are logged to stderr (`skipped <url> (<reason>)`, `failed <url> (<error>)`) and left out. With `--out` the same folders as `crawl` are written, one per origin; with `--store r2` the same archives as `crawl`. Exits with 1 when a URL failed.
 
 The browser identifies itself with the scraper's user agent. Sites that disallow it through `robots.txt` or a robots meta tag are skipped. See the [scraper README](../../packages/scraper/README.md).
 
@@ -70,7 +70,7 @@ Skipped and failed sites only have a `meta.json`. Hand over the whole folder: `s
 
 ### `sync`
 
-Uploads the site folders in `<dir>/sites` to R2, one `sites/<slug>.tar.gz` per folder, the same archives `crawl --store r2` writes. Use it once to move a crawl that was written to disk, then crawl with `--store r2`.
+Uploads the site folders in `<dir>/sites` to R2, one `sites/<slug>.tar.gz` per folder, the same archives `crawl` writes. Use it once to move a crawl that was written with `--store disk`.
 
 - `--out <dir>`: the folder with `sites/` (default `./data`)
 - `--concurrency <n>`: sites read, packed and uploaded at the same time (default 16)

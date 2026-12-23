@@ -77,3 +77,33 @@ test('lists the meta of every site, but downloads only the ones not skipped', as
 	])
 	expect(await store.clean_leftovers()).toBe(0)
 })
+
+test('counts what is in the bucket: the listing plus its own uploads, a re-upload replacing the old size', async () => {
+	const client = r2.client()
+	await client.put('sites/old.test.tar.gz', Buffer.alloc(1000))
+	const store = create_r2_site_store(client)
+	expect(store.usage()).toEqual({
+		stored_bytes: 0,
+		sites: 0,
+		uploads: 0,
+		uploaded_bytes: 0,
+		raw_bytes: 0,
+	})
+
+	for await (const _ of store.list_meta(() => true)) {
+		// Only lists: every site is skipped
+	}
+	expect(store.usage()).toMatchObject({ stored_bytes: 1000, sites: 1, uploads: 0 })
+
+	await store.write(success)
+	await store.write(success)
+	const size = r2.objects.get('sites/example.com.tar.gz')!.body.length
+	const usage = store.usage()
+	expect(usage).toMatchObject({
+		stored_bytes: 1000 + size,
+		sites: 2,
+		uploads: 2,
+		uploaded_bytes: 2 * size,
+	})
+	expect(usage.raw_bytes).toBeGreaterThan(usage.uploaded_bytes / 2)
+})

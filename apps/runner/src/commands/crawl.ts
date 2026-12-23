@@ -10,7 +10,7 @@ import { open_db } from '../state/db.ts'
 import { create_queue, type SiteQueue } from '../state/queue.ts'
 import { reconcile } from '../state/reconcile.ts'
 import type { R2Client } from '../store/r2-client.ts'
-import { create_r2_site_store } from '../store/r2-site-store.ts'
+import { create_r2_site_store, type R2Usage } from '../store/r2-site-store.ts'
 import { create_site_store } from '../store/site-store.ts'
 import { snapshot_db } from '../store/snapshot.ts'
 import { format_bytes } from '../ui/format.ts'
@@ -47,11 +47,13 @@ type ReportDeps = {
 	tracker: Tracker
 	options: CrawlOptions
 	min_free_bytes: number
+	// What is in the bucket, when the sites go to R2
+	r2_usage?: () => R2Usage
 }
 
 // Shows how the crawl is going. Reporting is nice to have: whatever goes wrong in it must never get in the way
 // of the crawl, and a slow report is skipped, not queued up.
-function create_report({ queue, tracker, options, min_free_bytes }: ReportDeps) {
+function create_report({ queue, tracker, options, min_free_bytes, r2_usage }: ReportDeps) {
 	const { out, reporter } = options
 	let counts: { stats: QueueStats; breakdown: Breakdown; at: number } | undefined
 	let reporting = false
@@ -75,6 +77,7 @@ function create_report({ queue, tracker, options, min_free_bytes }: ReportDeps) 
 				active: tracker.active(),
 				...optional('free_bytes', await free_disk_bytes(out)),
 				min_free_bytes,
+				...optional('r2', r2_usage?.()),
 				stopping: options.signal.aborted,
 			})
 		} catch (error) {
@@ -106,15 +109,24 @@ export async function crawl_command(options: CrawlOptions): Promise<PoolResult> 
 		if (queue.stats().total === 0) {
 			throw new Error(`No sites to scrape in ${out}: run the \`list\` command first`)
 		}
-		const store = options.r2 ? create_r2_site_store(options.r2) : create_site_store(out)
+		const r2_store = options.r2 ? create_r2_site_store(options.r2) : undefined
+		const store = r2_store ?? create_site_store(out)
 		const { adopted, cleaned } = await reconcile(queue, store)
 		if (adopted > 0 || cleaned > 0) {
-			log(`Recovered ${adopted} finished sites from disk, removed ${cleaned} unfinished folders`)
+			log(
+				`Recovered ${adopted} finished sites from the store, removed ${cleaned} unfinished folders`,
+			)
 		}
 
 		const min_free_bytes = options.min_free_gb * 1024 ** 3
 		const tracker = create_tracker()
-		const report = create_report({ queue, tracker, options, min_free_bytes })
+		const report = create_report({
+			queue,
+			tracker,
+			options,
+			min_free_bytes,
+			...optional('r2_usage', r2_store?.usage),
+		})
 		reporter.start({ out, concurrency: options.concurrency })
 		await report()
 		timer = setInterval(() => void report(), reporter.interval_ms)

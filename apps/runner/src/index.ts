@@ -41,9 +41,9 @@ const store_arg = {
 	store: {
 		type: 'string',
 		description:
-			'Where the site files go: "disk" (<out>/sites) or "r2" (the bucket in .env, one archive per site)',
-		valueHint: 'disk|r2',
-		default: 'disk',
+			'Where the site files go: "r2" (the bucket in .env, one archive per site) or "disk" (<out>/sites)',
+		valueHint: 'r2|disk',
+		default: 'r2',
 	},
 } as const
 
@@ -53,9 +53,13 @@ function store_client(store: string | undefined): R2Client | undefined {
 		return undefined
 	}
 	if (store !== 'r2') {
-		throw new Error(`--store must be "disk" or "r2", got "${store}"`)
+		throw new Error(`--store must be "r2" or "disk", got "${store}"`)
 	}
-	return create_r2_client(read_r2_config())
+	try {
+		return create_r2_client(read_r2_config())
+	} catch (error) {
+		throw new Error(`${error instanceof Error ? error.message : error}, or pass --store disk`)
+	}
 }
 
 function whole_number(
@@ -211,7 +215,12 @@ const scrape = defineCommand({
 	args: {
 		out: { type: 'string', description: 'Folder for the site folders', valueHint: 'dir' },
 		...limit_args,
-		store: { ...store_arg.store, description: 'Set to "r2" to write to the bucket in .env' },
+		// Quick checks go to stdout or --out: R2 only when asked for
+		store: {
+			...store_arg.store,
+			description: 'Set to "r2" to write to the bucket in .env',
+			default: 'disk',
+		},
 	},
 	run: ({ args }) =>
 		report_errors(async () => {

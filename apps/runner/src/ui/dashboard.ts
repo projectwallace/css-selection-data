@@ -1,3 +1,4 @@
+import type { R2Usage } from '../store/r2-site-store.ts'
 import type { Breakdown, QueueStats } from '../types.ts'
 import {
 	format_bytes,
@@ -27,8 +28,14 @@ export type DashboardView = {
 	active: ActiveSite[]
 	free_bytes?: number
 	min_free_bytes: number
+	// Set when the sites go to R2: shown instead of the data on disk
+	r2?: R2Usage
 	stopping: boolean
 }
+
+// R2 storage that costs nothing each month, and the price per GB above it
+const R2_FREE_BYTES = 10 * 1024 ** 3
+const R2_USD_PER_GB_MONTH = 0.015
 
 export type RenderOptions = {
 	// Lines never get wider than this
@@ -168,16 +175,50 @@ export function render_dashboard(view: DashboardView, options: RenderOptions): s
 	row('', ['red', '✖'], ` ${count(stats.failed)} ${'failed'.padEnd(7)}`, why(breakdown.failed))
 	lines.push('')
 
-	const average =
-		stats.success > 0 ? ` · avg ${format_bytes(stats.disk_bytes / stats.success)}/site` : ''
-	row('Disk', `${format_bytes(stats.disk_bytes)} written`, ['dim', average])
-	if (view.free_bytes !== undefined) {
-		const low = view.free_bytes < view.min_free_bytes * 2
+	const low_disk = view.free_bytes !== undefined && view.free_bytes < view.min_free_bytes * 2
+	function free_disk(label: string) {
 		row(
-			'',
-			[low ? 'yellow' : 'dim', `${format_bytes(view.free_bytes)} free`],
+			label,
+			[low_disk ? 'yellow' : 'dim', `${format_bytes(view.free_bytes ?? 0)} free`],
 			['dim', ` (stops below ${format_bytes(view.min_free_bytes)})`],
 		)
+	}
+	if (view.r2) {
+		const { r2 } = view
+		const tier =
+			r2.stored_bytes <= R2_FREE_BYTES
+				? ([
+						'dim',
+						` · ${format_bytes(R2_FREE_BYTES - r2.stored_bytes)} left of the free 10 GB`,
+					] as const)
+				: ([
+						'yellow',
+						` · above the free 10 GB: ~$${(((r2.stored_bytes - R2_FREE_BYTES) / 1024 ** 3) * R2_USD_PER_GB_MONTH).toFixed(2)}/month`,
+					] as const)
+		row(
+			'R2',
+			`${format_bytes(r2.stored_bytes)} stored`,
+			['dim', ` · ${format_count(r2.sites)} sites`],
+			tier,
+		)
+		row(
+			'',
+			['dim', `${format_bytes(r2.uploaded_bytes)} uploaded this run`],
+			r2.uploaded_bytes > 0
+				? ['dim', ` · ${(r2.raw_bytes / r2.uploaded_bytes).toFixed(1)}× smaller than unpacked`]
+				: '',
+		)
+		// The database and the browser still need the disk: only worth a line when it runs out
+		if (low_disk) {
+			free_disk('Disk')
+		}
+	} else {
+		const average =
+			stats.success > 0 ? ` · avg ${format_bytes(stats.disk_bytes / stats.success)}/site` : ''
+		row('Disk', `${format_bytes(stats.disk_bytes)} written`, ['dim', average])
+		if (view.free_bytes !== undefined) {
+			free_disk('')
+		}
 	}
 
 	if (view.active.length > 0) {

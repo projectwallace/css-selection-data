@@ -167,8 +167,12 @@ test(
 				log: () => {},
 			})
 
-			const result = await crawl_command(options({ out: r2_out, r2: r2.client() }))
+			const reporter = recording_reporter(10)
+			const result = await crawl_command(options({ out: r2_out, r2: r2.client(), reporter }))
 			expect(result).toEqual({ processed: 3, reason: 'drained' })
+			// The dashboard shows the bucket, counted from the listing and the uploads
+			expect(reporter.views.every((view) => view.r2 !== undefined)).toBe(true)
+			expect(Math.max(...reporter.views.map((view) => Number(view.r2?.uploads)))).toBeGreaterThan(0)
 			expect(await readdir(r2_out)).not.toContain('sites')
 
 			const keys = [...r2.objects.keys()]

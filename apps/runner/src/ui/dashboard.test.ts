@@ -127,3 +127,27 @@ test('estimates the time left from the rate, or from the median before there is 
 		0,
 	)
 })
+
+test('with R2, shows the bucket and the free tier instead of the disk', () => {
+	const r2 = {
+		stored_bytes: 7.2 * GB,
+		sites: 66_680,
+		uploads: 120,
+		uploaded_bytes: 15 * 1024 ** 2,
+		raw_bytes: 120 * 1024 ** 2,
+	}
+	const lines = render({ r2 })
+	expect(lines).toContain(' R2        7.2 GB stored · 66,680 sites · 2.8 GB left of the free 10 GB')
+	expect(lines).toContain('           15 MB uploaded this run · 8.0× smaller than unpacked')
+	expect(lines.join('\n')).not.toMatch(/Disk|free \(stops/)
+})
+
+test('with R2, shows what storage above the free tier costs, and the disk only when it runs low', () => {
+	const r2 = { stored_bytes: 30 * GB, sites: 100_000, uploads: 0, uploaded_bytes: 0, raw_bytes: 0 }
+	const lines = render({ r2, free_bytes: 15 * GB })
+	expect(lines).toContain(
+		' R2        30 GB stored · 100,000 sites · above the free 10 GB: ~$0.30/month',
+	)
+	expect(lines).toContain('           0 B uploaded this run')
+	expect(lines).toContain(' Disk      15 GB free (stops below 10 GB)')
+})
