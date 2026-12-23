@@ -9,7 +9,11 @@ import { sleep } from '../sleep.ts'
 import { open_db } from '../state/db.ts'
 import { create_queue, type SiteQueue } from '../state/queue.ts'
 import { reconcile } from '../state/reconcile.ts'
+import type { R2Client } from '../store/r2-client.ts'
+import { create_r2_site_store } from '../store/r2-site-store.ts'
 import { create_site_store } from '../store/site-store.ts'
+import { snapshot_db } from '../store/snapshot.ts'
+import { format_bytes } from '../ui/format.ts'
 import type { Breakdown, QueueStats } from '../types.ts'
 import { create_tracker, type Tracker } from '../ui/tracker.ts'
 import type { Reporter } from '../ui/reporter.ts'
@@ -23,6 +27,9 @@ export type CrawlOptions = {
 	max_site_mb: number
 	signal: AbortSignal
 	reporter: Reporter
+	// Write the sites to this R2 bucket instead of `<out>/sites`. The list and the database stay in `out`, and a
+	// copy of the database goes to the bucket when the crawl stops.
+	r2?: R2Client
 	// Only for tests
 	browsers?: BrowserPool
 }
@@ -99,7 +106,7 @@ export async function crawl_command(options: CrawlOptions): Promise<PoolResult> 
 		if (queue.stats().total === 0) {
 			throw new Error(`No sites to scrape in ${out}: run the \`list\` command first`)
 		}
-		const store = create_site_store(out)
+		const store = options.r2 ? create_r2_site_store(options.r2) : create_site_store(out)
 		const { adopted, cleaned } = await reconcile(queue, store)
 		if (adopted > 0 || cleaned > 0) {
 			log(`Recovered ${adopted} finished sites from disk, removed ${cleaned} unfinished folders`)
@@ -127,6 +134,15 @@ export async function crawl_command(options: CrawlOptions): Promise<PoolResult> 
 			on_done: () => tracker.finish(),
 			on_stall: () => browsers.restart(),
 		})
+		if (options.r2) {
+			// Best effort: the database is still on disk, and the next run makes a new snapshot
+			try {
+				const { key, bytes } = await snapshot_db(db, options.r2)
+				log(`Saved a copy of the database to R2: ${key} (${format_bytes(bytes)})`)
+			} catch (error) {
+				log(`could not save a copy of the database to R2: ${error_message(error)}`)
+			}
+		}
 		clearInterval(timer)
 		reporter.stop({
 			reason: result.reason,

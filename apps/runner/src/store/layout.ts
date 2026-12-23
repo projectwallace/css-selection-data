@@ -23,3 +23,8 @@ export function origin_to_slug(origin: string): string {
 export function site_folder(origin: string): string {
 	return `sites/${origin_to_slug(origin)}`
 }
+
+// The object of a site in R2: its folder as one archive
+export function site_key(origin: string): string {
+	return `${site_folder(origin)}.tar.gz`
+}

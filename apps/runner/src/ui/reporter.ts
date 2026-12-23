@@ -60,6 +60,8 @@ function stop_text(summary: RunSummary): string {
 			return 'Stopped at --limit. Run the command again to continue.'
 		case 'disk':
 			return 'Stopped: free disk space is below the floor. Free up space and run the command again.'
+		case 'store':
+			return `Stopped: could not write to the store (${summary.message ?? 'unknown error'}). Run the command again to continue.`
 		case 'aborted':
 			return 'Stopped. Run the command again to continue.'
 		case 'infra':

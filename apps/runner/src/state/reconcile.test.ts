@@ -52,3 +52,34 @@ test('marks sites with a finished folder as done, even when the DB missed it', a
 	// Idempotent
 	expect(await reconcile(queue, store, 0)).toEqual({ adopted: 0, cleaned: 0 })
 })
+
+test('only reads the sites whose row has no result yet', async () => {
+	const queue = create_queue(db, { lease_ms: 60_000, retry_before: Infinity })
+	const store = create_site_store(dir)
+	queue.upsert([
+		{ origin: 'https://recorded.test', rank: 1 },
+		{ origin: 'https://lost.test', rank: 2 },
+	])
+	queue.claim()
+	queue.record({ ...meta('https://recorded.test', 'success'), folder: 'sites/recorded.test' })
+	queue.claim() // lost.test: written, then the process died
+	await store.write({
+		meta: { ...meta('https://recorded.test', 'success'), folder: 'sites/recorded.test' },
+	})
+	await store.write({
+		meta: { ...meta('https://lost.test', 'success'), folder: 'sites/lost.test' },
+	})
+
+	const read: string[] = []
+	const spy: typeof store = {
+		...store,
+		async *list_meta(skip) {
+			for await (const site of store.list_meta(skip)) {
+				read.push(site.origin)
+				yield site
+			}
+		},
+	}
+	expect(await reconcile(queue, spy, 0)).toEqual({ adopted: 1, cleaned: 0 })
+	expect(read).toEqual(['https://lost.test'])
+})

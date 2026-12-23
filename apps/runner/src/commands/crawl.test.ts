@@ -4,6 +4,8 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, beforeAll, expect, test } from 'vitest'
 import { start_server, type TestServer } from '../test-server.ts'
+import { unpack } from '../store/archive.ts'
+import { start_fake_r2 } from '../store/fake-r2.ts'
 import { open_db } from '../state/db.ts'
 import { crawl_command, type CrawlOptions } from './crawl.ts'
 import { list_command } from './list.ts'
@@ -146,6 +148,50 @@ test(
 
 		// Nothing left: a further run does nothing
 		expect((await crawl_command(options())).processed).toBe(0)
+	},
+)
+
+test(
+	'with R2, writes one archive per site and nothing to <out>/sites',
+	{ timeout: 60_000 },
+	async () => {
+		const r2_out = await mkdtemp(join(tmpdir(), 'crawl-r2-'))
+		const r2 = await start_fake_r2()
+		try {
+			const list = [`${origins.good},1000`, `${origins.robots},2000`, `${origins.dead},3000`]
+			await writeFile(join(r2_out, 'list.csv'), ['origin,rank', ...list].join('\n'))
+			await list_command({
+				out: r2_out,
+				source: join(r2_out, 'list.csv'),
+				max_rank: 1_000_000,
+				log: () => {},
+			})
+
+			const result = await crawl_command(options({ out: r2_out, r2: r2.client() }))
+			expect(result).toEqual({ processed: 3, reason: 'drained' })
+			expect(await readdir(r2_out)).not.toContain('sites')
+
+			const keys = [...r2.objects.keys()]
+			expect(keys.filter((key) => key.startsWith('sites/'))).toHaveLength(3)
+			expect(keys.filter((key) => key.startsWith('state/'))).toHaveLength(1)
+			const good = keys.find((key) =>
+				key.startsWith(`sites/${new URL(origins.good!).hostname}_${new URL(origins.good!).port}`),
+			)!
+			const files = await unpack(r2.objects.get(good)!.body)
+			expect([...files.keys()]).toEqual(['1.css', 'sources.json', 'result.json', 'meta.json'])
+			expect(JSON.parse(files.get('meta.json')!.toString())).toMatchObject({
+				status: 'success',
+				origin: origins.good,
+			})
+
+			// A normal start downloads no archives: every site already has its row
+			r2.log.length = 0
+			await crawl_command(options({ out: r2_out, r2: r2.client() }))
+			expect(r2.log.filter((line) => line.startsWith('GET sites/'))).toEqual([])
+		} finally {
+			await r2.close()
+			await rm(r2_out, { recursive: true, force: true })
+		}
 	},
 )
 

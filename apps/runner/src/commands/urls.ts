@@ -1,11 +1,15 @@
 import { run_site, type Limits, type PageSource } from '../crawl/site-run.ts'
 import { site_folder } from '../store/layout.ts'
-import { create_site_store } from '../store/site-store.ts'
+import type { R2Client } from '../store/r2-client.ts'
+import { create_r2_site_store } from '../store/r2-site-store.ts'
+import { create_site_store, type SiteStore } from '../store/site-store.ts'
 import type { Outcome } from '../types.ts'
 
 export type UrlsOptions = {
 	// Writes one folder per site here. Without it the results go to stdout.
 	out?: string
+	// Writes one archive per site to this R2 bucket instead (takes precedence over `out`)
+	r2?: R2Client
 	pages: PageSource
 	limits: Limits
 	log: (message: string) => void
@@ -24,7 +28,12 @@ function report(url: string, { meta }: Outcome): string | undefined {
 
 // Scrapes the given URLs one by one. Returns how many failed.
 export async function urls_command(urls: string[], options: UrlsOptions): Promise<number> {
-	const store = options.out === undefined ? undefined : create_site_store(options.out)
+	let store: SiteStore | undefined
+	if (options.r2) {
+		store = create_r2_site_store(options.r2)
+	} else if (options.out !== undefined) {
+		store = create_site_store(options.out)
+	}
 	const results: unknown[] = []
 	const seen = new Set<string>()
 	let failed = 0
@@ -42,7 +51,7 @@ export async function urls_command(urls: string[], options: UrlsOptions): Promis
 		}
 		// Folders are per origin, so a second page of the same origin would overwrite the first
 		if (store && seen.has(origin)) {
-			options.log(`skipped ${url} (another URL of ${origin} is already written to --out)`)
+			options.log(`skipped ${url} (another URL of ${origin} is already written)`)
 			continue
 		}
 		seen.add(origin)

@@ -7,7 +7,7 @@
 	"author": "Bart Veneman",
 	"type": "module",
 	"scripts": {
-		"start": "node --disable-warning=ExperimentalWarning src/index.ts",
+		"start": "node --env-file-if-exists=.env --disable-warning=ExperimentalWarning src/index.ts",
 		"test": "vitest --coverage",
 		"check": "tsc",
 		"lint": "oxlint && oxfmt --check",
@@ -17,6 +17,7 @@
 	"dependencies": {
 		"@clack/prompts": "^1.9.0",
 		"@projectwallace/css-selection-scraper": "workspace:*",
+		"aws4fetch": "^1.0.20",
 		"citty": "^0.2.2",
 		"playwright": "^1.66.0"
 	},
