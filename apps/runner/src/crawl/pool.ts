@@ -1,17 +1,18 @@
 import { with_retry } from '../state/db.ts'
 import type { SiteQueue } from '../state/queue.ts'
 import type { SiteStore } from '../store/site-store.ts'
+import { StoreUnavailableError } from '../store/store-error.ts'
 import type { Outcome, Site, SiteMeta } from '../types.ts'
 import type { DiskGuard } from './disk-guard.ts'
 import { InfraError } from './infra-error.ts'
 import { error_message, failed_outcome } from './outcomes.ts'
 
-type StopReason = 'drained' | 'limit' | 'disk' | 'aborted' | 'infra'
+type StopReason = 'drained' | 'limit' | 'disk' | 'store' | 'aborted' | 'infra'
 
 export type PoolResult = {
 	processed: number
 	reason: StopReason
-	// Set when the reason is `infra`
+	// Set when the reason is `infra` or `store`
 	message?: string
 }
 
@@ -61,7 +62,7 @@ function is_disk_full(error: unknown): boolean {
 
 // Runs `concurrency` workers that each loop claim → scrape → write folder → record. A problem with one site, one
 // write or one DB call is handled in the worker and never ends the crawl; only things that make progress impossible
-// (no browser, no DB, full disk) stop it, and they stop it cleanly.
+// (no browser, no DB, full disk, unreachable store) stop it, and they stop it cleanly.
 export async function run_pool(options: PoolOptions): Promise<PoolResult> {
 	const { queue, store, disk, signal, limit } = options
 	const log = options.log ?? (() => {})
@@ -117,6 +118,13 @@ export async function run_pool(options: PoolOptions): Promise<PoolResult> {
 					queue.release(site.origin, { refund: true })
 					log('disk is full, stopping')
 					stop_with('disk')
+					return
+				}
+				if (error instanceof StoreUnavailableError) {
+					// Not the site's fault: give it back with its attempt instead of failing every site after it
+					queue.release(site.origin, { refund: true })
+					log(`${error_message(error)}, stopping`)
+					stop_with('store', error_message(error))
 					return
 				}
 				log(`could not write ${site.origin}: ${error_message(error)}`)

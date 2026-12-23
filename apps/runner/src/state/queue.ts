@@ -15,6 +15,9 @@ export interface SiteQueue {
 	release(origin: string, options: { refund: boolean }): void
 	// Fills in the result of a site whose folder is on disk but whose row never got updated
 	adopt(meta: SiteMeta): boolean
+	// Folders of the sites that already have a result (success, skipped or failed): reconcile has nothing to learn
+	// from those
+	recorded_folders(): Set<string>
 	// The sites on the list by rank, then their place in the list file. All of them without a limit.
 	list(limit?: number): Site[]
 	stats(): QueueStats
@@ -136,6 +139,15 @@ export function create_queue(db: Db, options: QueueOptions): SiteQueue {
 
 		adopt(meta) {
 			return Number(adopt_row.run(...meta_values(meta)).changes) > 0
+		},
+
+		recorded_folders() {
+			const rows = db
+				.prepare(
+					"SELECT folder FROM sites WHERE status IN ('success', 'skipped', 'failed') AND folder IS NOT NULL",
+				)
+				.all()
+			return new Set(rows.map((row) => String(row.folder)))
 		},
 
 		list(limit) {

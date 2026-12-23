@@ -3,13 +3,16 @@ import { mkdir, open, readdir, readFile, rename, rm, stat, writeFile } from 'nod
 import { join } from 'node:path'
 import type { Outcome, SiteMeta } from '../types.ts'
 import { origin_to_slug } from './layout.ts'
+import { site_files } from './site-files.ts'
 
+// Where the sites go: folders on disk (this file) or archives in R2 (`r2-site-store.ts`)
 export interface SiteStore {
-	// Writes the whole site folder atomically: readers see the old folder or the new one, never half of it.
+	// Writes the whole site atomically: readers see the old version or the new one, never half of it.
 	// Returns the metadata as written, with the size of the CSS and JSON files (without `meta.json` itself).
 	write(outcome: Outcome): Promise<SiteMeta>
-	// Metadata of every finished site folder on disk
-	list_meta(): AsyncIterable<SiteMeta>
+	// Metadata of every finished site in the store. Sites whose folder (`sites/<slug>`) `skip` returns true for are
+	// not read at all: reading them can be slow (R2) and the caller already knows them.
+	list_meta(skip?: (folder: string) => boolean): AsyncIterable<SiteMeta>
 	// Removes folders left behind by a crashed write. Returns how many. Recent ones may belong to a write that is
 	// still running (another crawl on the same folder), so only folders older than `min_age_ms` go.
 	clean_leftovers(min_age_ms?: number): Promise<number>
@@ -22,35 +25,20 @@ export function create_site_store(out: string): SiteStore {
 	const sites = join(out, SITES_DIR)
 
 	return {
-		async write({ meta, files }) {
-			const slug = origin_to_slug(meta.origin)
+		async write(outcome) {
+			const slug = origin_to_slug(outcome.meta.origin)
 			const final = join(sites, slug)
 			const suffix = `${slug}-${process.pid}-${randomBytes(4).toString('hex')}`
 			const tmp = join(sites, `.tmp-${suffix}`)
 			await mkdir(tmp, { recursive: true })
 			try {
-				let disk_bytes = 0
-				if (files) {
-					const index = files.sources.map(({ css: _css, ...source }, i) => ({
-						file: `${i + 1}.css`,
-						...source,
-					}))
-					const sources_json = JSON.stringify(index, undefined, 2)
-					disk_bytes =
-						Buffer.byteLength(sources_json) +
-						Buffer.byteLength(files.result_json) +
-						files.sources.reduce((sum, source) => sum + Buffer.byteLength(source.css), 0)
-					await Promise.all([
-						...files.sources.map((source, i) => writeFile(join(tmp, `${i + 1}.css`), source.css)),
-						writeFile(join(tmp, 'sources.json'), sources_json),
-						writeFile(join(tmp, 'result.json'), files.result_json),
-					])
-				}
+				const { files, meta: written } = site_files(outcome)
+				const last = files.pop()!
+				await Promise.all(files.map((file) => writeFile(join(tmp, file.name), file.data)))
 				// meta.json goes last: a folder without it is incomplete
-				const written: SiteMeta = { ...meta, disk_bytes }
-				const handle = await open(join(tmp, 'meta.json'), 'w')
+				const handle = await open(join(tmp, last.name), 'w')
 				try {
-					await handle.writeFile(JSON.stringify(written, undefined, 2))
+					await handle.writeFile(last.data)
 					await handle.sync()
 				} finally {
 					await handle.close()
@@ -78,7 +66,7 @@ export function create_site_store(out: string): SiteStore {
 			}
 		},
 
-		async *list_meta() {
+		async *list_meta(skip) {
 			let names: string[]
 			try {
 				names = await readdir(sites)
@@ -89,7 +77,7 @@ export function create_site_store(out: string): SiteStore {
 				throw error
 			}
 			for (const name of names) {
-				if (LEFTOVER.test(name)) {
+				if (LEFTOVER.test(name) || skip?.(`${SITES_DIR}/${name}`)) {
 					continue
 				}
 				try {

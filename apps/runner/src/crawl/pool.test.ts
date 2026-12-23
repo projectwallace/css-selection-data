@@ -5,6 +5,7 @@ import { afterEach, beforeEach, expect, test } from 'vitest'
 import { open_db, type Db } from '../state/db.ts'
 import { create_queue, type SiteQueue } from '../state/queue.ts'
 import { create_site_store, type SiteStore } from '../store/site-store.ts'
+import { StoreUnavailableError } from '../store/store-error.ts'
 import type { Outcome, Site, SiteMeta } from '../types.ts'
 import { sleep } from '../sleep.ts'
 import { InfraError } from './infra-error.ts'
@@ -181,6 +182,23 @@ test('a full disk stops the crawl cleanly and gives the site back with its attem
 	const result = await run_pool(options({ store: full, concurrency: 1 }))
 	expect(result.reason).toBe('disk')
 	expect(queue.stats()).toMatchObject({ success: 2, pending: 3, claimed: 0 })
+	expect(db.prepare('SELECT attempts FROM sites WHERE rank = 3').get()).toEqual({ attempts: 0 })
+})
+
+test('an unreachable store stops the crawl and gives the site back, instead of failing every site', async () => {
+	seed(5)
+	const down = store_failing_on_success(
+		store,
+		3,
+		new StoreUnavailableError('R2 PUT sites/site2.test.tar.gz failed: 503'),
+	)
+	const result = await run_pool(options({ store: down, concurrency: 1 }))
+	expect(result).toEqual({
+		processed: 2,
+		reason: 'store',
+		message: 'R2 PUT sites/site2.test.tar.gz failed: 503',
+	})
+	expect(queue.stats()).toMatchObject({ success: 2, failed: 0, pending: 3, claimed: 0 })
 	expect(db.prepare('SELECT attempts FROM sites WHERE rank = 3').get()).toEqual({ attempts: 0 })
 })
 
