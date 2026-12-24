@@ -168,6 +168,13 @@ export function create_queue(db: Db, options: QueueOptions): SiteQueue {
 					.prepare("SELECT COUNT(*) AS n FROM sites WHERE status = 'failed' AND attempts >= ?")
 					.get(MAX_ATTEMPTS)?.n ?? 0,
 			)
+			const retry_now = Number(
+				db
+					.prepare(
+						"SELECT COUNT(*) AS n FROM sites WHERE status = 'failed' AND attempts < ? AND claimed_at < ?",
+					)
+					.get(MAX_ATTEMPTS, options.retry_before)?.n ?? 0,
+			)
 			const median = db
 				.prepare(
 					`SELECT duration_ms FROM sites WHERE status = 'success' AND duration_ms IS NOT NULL
@@ -182,6 +189,7 @@ export function create_queue(db: Db, options: QueueOptions): SiteQueue {
 				skipped: counts.get('skipped') ?? 0,
 				failed: counts.get('failed') ?? 0,
 				failed_final,
+				retry_now,
 				median_duration_ms: median ? Number(median.duration_ms) : undefined,
 				disk_bytes: Number(
 					db.prepare('SELECT COALESCE(SUM(disk_bytes), 0) AS n FROM sites').get()?.n ?? 0,

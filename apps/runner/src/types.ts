@@ -53,6 +53,8 @@ export type QueueStats = {
 	failed: number
 	// Failed sites that ran out of attempts
 	failed_final: number
+	// Failed sites this run still retries: the ones that failed before it started (the rest wait for the next run)
+	retry_now: number
 	median_duration_ms?: number
 	// Size of the files of all sites (sites scraped before this was measured count as zero)
 	disk_bytes: number

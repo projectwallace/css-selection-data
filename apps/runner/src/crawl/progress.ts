@@ -17,15 +17,16 @@ function format_duration(ms: number): string {
 // One line that says the crawl is alive and how long it will take
 export function format_progress(stats: QueueStats, concurrency: number): string {
 	const done = stats.success + stats.skipped
-	const retryable = stats.failed - stats.failed_final
-	const remaining = stats.pending + stats.claimed
+	const retry_later = stats.failed - stats.failed_final - stats.retry_now
+	const remaining = stats.pending + stats.claimed + stats.retry_now
 	const median = stats.median_duration_ms
 	const eta = median === undefined ? '?' : format_duration((remaining * median) / concurrency)
 	return [
 		`done ${done}/${stats.total}`,
 		`(${stats.success} scraped, ${stats.skipped} skipped)`,
 		`failed ${stats.failed_final}`,
-		retryable > 0 ? `retry-later ${retryable}` : undefined,
+		stats.retry_now > 0 ? `retrying ${stats.retry_now}` : undefined,
+		retry_later > 0 ? `retry-later ${retry_later}` : undefined,
 		`pending ${stats.pending}`,
 		`median ${median === undefined ? '?' : `${(median / 1000).toFixed(1)}s`}`,
 		`ETA ${eta}`,
