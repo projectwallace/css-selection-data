@@ -41,7 +41,7 @@ Prints the sites on the list by rank, one `rank origin` per line (separated by a
 - `--min-free-gb <n>`: stop cleanly when the disk has less free space (default 10)
 - `--site-timeout <s>`: give up on a site after this many seconds (default 20)
 - `--max-site-mb <n>`: sites whose CSS and result are bigger are skipped as `too_large` (default 256)
-- `--store <r2|disk>`: where the site files go (default `r2`, which needs [the R2 setup](#setup-once); `disk` writes `<dir>/sites` instead). With `r2` every site is uploaded as one archive to the bucket in `.env` and nothing is written to `<dir>/sites`; the list and `state.sqlite` stay in `<dir>`, and a copy of `state.sqlite` is uploaded when the crawl stops. If R2 cannot be reached the crawl stops cleanly and the site is given back, so no sites are marked as failed. See [below](#storing-the-sites-in-cloudflare-r2).
+- `--store <r2|disk>`: where the site files go (default `r2`, which needs [the R2 setup](#setup-once); `disk` writes `<dir>/sites` instead). With `r2` every successful site is uploaded as one archive to the bucket in `.env` and nothing is written to `<dir>/sites`; the list and `state.sqlite` stay in `<dir>`, and a copy of `state.sqlite` is uploaded when the crawl stops. If R2 cannot be reached the crawl stops cleanly and the site is given back, so no sites are marked as failed. See [below](#storing-the-sites-in-cloudflare-r2).
 
 You can run a second `crawl` on the same `<dir>` in parallel, sites are never scraped twice. A site that fails (timeout, DNS error, crash) is recorded as `failed` and retried by a later run, up to 3 attempts in total. A page that answers with 4xx/5xx is scraped like any other; its `http_status` is in the metadata.
 
@@ -66,7 +66,7 @@ The browser identifies itself with the scraper's user agent. Sites that disallow
     meta.json                 status (success | skipped | failed), http_status, skip_reason, error, duration_ms, disk_bytes, ...
 ```
 
-Skipped and failed sites only have a `meta.json`. Hand over the whole folder: `state.sqlite` can be queried with SQL, for example `SELECT status, COUNT(*) FROM sites GROUP BY status`.
+Only successful sites get a folder (or an archive in R2): skipped and failed sites live in `state.sqlite` only, with their `skip_reason` or `error`. Hand over the whole folder: `state.sqlite` can be queried with SQL, for example `SELECT status, COUNT(*) FROM sites GROUP BY status`.
 
 ### `sync`
 
@@ -78,7 +78,7 @@ Uploads the site folders in `<dir>/sites` to R2, one `sites/<slug>.tar.gz` per f
 - `--dry-run`: only count what would be uploaded
 - `--verify <n>`: upload nothing; download `n` random sites and compare every file byte for byte with the folder on disk. Exits with 1 when one differs.
 
-It lists the bucket first and skips folders that are already there and have not changed since (a site that was scraped again is uploaded again), so stop it with Ctrl-C and run it again to continue. Unfinished folders (no `meta.json`) are skipped. It never deletes anything: remove `<dir>/sites` yourself after a clean `sync --verify 200`. When it is done it uploads a copy of `state.sqlite`.
+It lists the bucket first and skips folders that are already there and have not changed since (a site that was scraped again is uploaded again), so stop it with Ctrl-C and run it again to continue. Unfinished folders (no `meta.json`) and folders of skipped or failed sites (written by older versions) are skipped. It never deletes anything: remove `<dir>/sites` yourself after a clean `sync --verify 200`. When it is done it uploads a copy of `state.sqlite`.
 
 Packing runs at a few hundred sites per second; the upload speed is what limits it (the 54 GB of the first 50,000 sites is about 9 GB packed: roughly 25 minutes at 50 Mbit/s).
 

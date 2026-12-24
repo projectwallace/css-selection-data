@@ -1,5 +1,5 @@
 import { existsSync } from 'node:fs'
-import { readdir, stat } from 'node:fs/promises'
+import { readdir, readFile, stat } from 'node:fs/promises'
 import { join } from 'node:path'
 import { error_message } from '../crawl/outcomes.ts'
 import { open_db } from '../state/db.ts'
@@ -24,7 +24,7 @@ export type SyncOptions = {
 }
 
 export type SyncResult = {
-	// Site folders with a meta.json
+	// Folders of successful sites
 	folders: number
 	uploaded: number
 	// Already in R2, and not changed on disk since
@@ -53,17 +53,21 @@ async function site_names(out: string): Promise<string[]> {
 	}
 }
 
-// When a finished folder was last written, or undefined for a folder without meta.json (unfinished)
+// When a successful folder was last written, or undefined for a folder without meta.json (unfinished) and for a
+// skipped or failed site: those live in the DB only
 async function written_at(folder: string): Promise<number | undefined> {
 	try {
-		return (await stat(join(folder, 'meta.json'))).mtimeMs
+		const file = join(folder, 'meta.json')
+		const [{ mtimeMs }, text] = await Promise.all([stat(file), readFile(file, 'utf8')])
+		return (JSON.parse(text) as { status?: string }).status === 'success' ? mtimeMs : undefined
 	} catch {
 		return undefined
 	}
 }
 
-// Uploads the site folders in `<out>/sites` to R2, one `sites/<slug>.tar.gz` per folder. Run it again any time: a
-// folder that is already in R2 and did not change since is skipped, so it picks up where it stopped. Never deletes.
+// Uploads the folders of successful sites in `<out>/sites` to R2, one `sites/<slug>.tar.gz` per folder. Run it again
+// any time: a folder that is already in R2 and did not change since is skipped, so it picks up where it stopped.
+// Never deletes.
 export async function sync_command(options: SyncOptions): Promise<SyncResult> {
 	const { out, client, signal, log, limit } = options
 	const names = await site_names(out)

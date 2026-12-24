@@ -146,6 +146,9 @@ export async function crawl_command(options: CrawlOptions): Promise<PoolResult> 
 			on_done: () => tracker.finish(),
 			on_stall: () => browsers.restart(),
 		})
+		// The last sites may have finished after the last refresh
+		clearInterval(timer)
+		await report()
 		if (options.r2) {
 			// Best effort: the database is still on disk, and the next run makes a new snapshot
 			try {

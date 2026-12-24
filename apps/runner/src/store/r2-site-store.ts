@@ -2,7 +2,7 @@ import { pack, read_meta } from './archive.ts'
 import { site_key } from './layout.ts'
 import type { R2Client } from './r2-client.ts'
 import { site_files } from './site-files.ts'
-import type { SiteStore } from './site-store.ts'
+import { is_stored, type SiteStore } from './site-store.ts'
 
 const PREFIX = 'sites/'
 const SUFFIX = '.tar.gz'
@@ -37,6 +37,9 @@ export function create_r2_site_store(client: R2Client): R2SiteStore {
 
 	return {
 		async write(outcome) {
+			if (!is_stored(outcome)) {
+				return { ...outcome.meta, disk_bytes: 0 }
+			}
 			const { files, meta } = site_files(outcome)
 			const archive = await pack(files, Math.floor(Date.parse(meta.scraped_at) / 1000) || undefined)
 			const key = site_key(meta.origin)

@@ -160,7 +160,8 @@ test('a failing folder write turns that site into a failure only', async () => {
 	const result = await run_pool(options({ store: flaky }))
 	expect(result.processed).toBe(3)
 	expect(queue.stats()).toMatchObject({ success: 2, failed: 1 })
-	expect(await sites_on_disk()).toHaveLength(3)
+	// The failed site is not stored: its row says what went wrong
+	expect(await sites_on_disk()).toHaveLength(2)
 })
 
 test('a failing DB record does not stop the crawl, and reconcile can heal it later', async () => {

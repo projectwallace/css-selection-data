@@ -128,12 +128,11 @@ export async function run_pool(options: PoolOptions): Promise<PoolResult> {
 					return
 				}
 				log(`could not write ${site.origin}: ${error_message(error)}`)
+				// Failed sites are not stored: the row below records the failure
 				outcome = failed_outcome(
 					site,
 					new Error(`could not write results: ${error_message(error)}`),
 				)
-				// Best effort: the row below records the failure either way
-				await store.write(outcome).catch(() => {})
 			}
 
 			try {

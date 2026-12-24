@@ -43,6 +43,7 @@ test('marks sites with a finished folder as done, even when the DB missed it', a
 	])
 	queue.claim() // claimed by a process that died after writing the folder
 	await store.write({ meta: meta('https://done.test', 'success') })
+	// Not stored at all: a failed site only gets a row
 	await store.write({ meta: meta('https://failed.test', 'failed') })
 	await mkdir(join(dir, 'sites/.tmp-leftover'), { recursive: true })
 	await writeFile(join(dir, 'sites/.tmp-leftover/x'), '')
