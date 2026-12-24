@@ -278,14 +278,19 @@ test('after the grace period, sites that are still running are handed back', asy
 	expect(db.prepare('SELECT MAX(attempts) AS attempts FROM sites').get()).toEqual({ attempts: 0 })
 })
 
-test('backs off after many failures in a row and recovers on the first success', async () => {
+test('backs off after many failures in a row while the network is down, and recovers on the first success', async () => {
 	seed(6)
 	const sleeps: number[] = []
+	let probes = 0
 	await run_pool(
 		options({
 			concurrency: 1,
 			cooldown_after: 2,
 			cooldown_max_ms: 4_000,
+			network_ok: async () => {
+				probes++
+				return false
+			},
 			sleep: async (ms) => {
 				sleeps.push(ms)
 			},
@@ -293,6 +298,53 @@ test('backs off after many failures in a row and recovers on the first success',
 		}),
 	)
 	expect(sleeps).toEqual([1_000, 2_000, 4_000])
+	expect(probes).toBe(3)
+})
+
+test('does not wait when the sites fail but the network is up', async () => {
+	seed(6)
+	const sleeps: number[] = []
+	const logs: string[] = []
+	await run_pool(
+		options({
+			concurrency: 1,
+			cooldown_after: 2,
+			network_ok: async () => true,
+			sleep: async (ms) => {
+				sleeps.push(ms)
+			},
+			log: (message) => logs.push(message),
+			run_site: failing_outcome_below(6),
+		}),
+	)
+	expect(sleeps).toEqual([])
+	expect(logs).toEqual([
+		'2 failures in a row, but the network is up: going on',
+		'2 failures in a row, but the network is up: going on',
+		'2 failures in a row, but the network is up: going on',
+	])
+	expect(queue.stats()).toMatchObject({ failed: 6 })
+})
+
+test('workers that hit the streak together share one probe', async () => {
+	seed(8)
+	let probes = 0
+	await run_pool(
+		options({
+			concurrency: 4,
+			cooldown_after: 4,
+			network_ok: async () => {
+				probes++
+				await sleep(20)
+				return true
+			},
+			run_site: async (site) => {
+				await sleep(5)
+				return failed_outcome(site, new Error('timeout'))
+			},
+		}),
+	)
+	expect(probes).toBeLessThan(8)
 })
 
 test('restarts the browser when nothing finishes for too long', async () => {

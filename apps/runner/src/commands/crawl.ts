@@ -2,6 +2,7 @@ import { mkdir } from 'node:fs/promises'
 import { join } from 'node:path'
 import { create_browser_pool, type BrowserPool } from '../crawl/browser-pool.ts'
 import { create_disk_guard, free_disk_bytes } from '../crawl/disk-guard.ts'
+import { network_ok } from '../crawl/network.ts'
 import { error_message } from '../crawl/outcomes.ts'
 import { run_pool, type PoolResult } from '../crawl/pool.ts'
 import { run_site } from '../crawl/site-run.ts'
@@ -145,6 +146,7 @@ export async function crawl_command(options: CrawlOptions): Promise<PoolResult> 
 			on_end: (site) => tracker.end(site.origin),
 			on_done: () => tracker.finish(),
 			on_stall: () => browsers.restart(),
+			network_ok: () => network_ok(),
 		})
 		// The last sites may have finished after the last refresh
 		clearInterval(timer)

@@ -37,6 +37,9 @@ export type PoolOptions = {
 	stall_ms?: number
 	// After this many failures in a row (probably our network is down) workers back off instead of burning attempts
 	cooldown_after?: number
+	// Asked after `cooldown_after` failures in a row: when the network is fine, a run of bad sites (slow government
+	// portals that sort together, say) is no reason to wait. Without it the workers always back off.
+	network_ok?: () => Promise<boolean>
 	cooldown_max_ms?: number
 	sleep?: (ms: number, signal: AbortSignal) => Promise<void>
 }
@@ -85,6 +88,21 @@ export async function run_pool(options: PoolOptions): Promise<PoolResult> {
 	}
 	function stopped() {
 		return stop !== undefined || signal.aborted
+	}
+
+	// Workers that hit the streak together share one probe
+	let probing: Promise<boolean> | undefined
+	function network_up(): Promise<boolean> {
+		if (!options.network_ok) {
+			return Promise.resolve(false)
+		}
+		probing ??= options
+			.network_ok()
+			.catch(() => false)
+			.finally(() => {
+				probing = undefined
+			})
+		return probing
 	}
 
 	async function process_site(site: Site) {
@@ -147,13 +165,19 @@ export async function run_pool(options: PoolOptions): Promise<PoolResult> {
 
 			if (outcome.meta.status === 'failed') {
 				consecutive_failures++
-				if (consecutive_failures >= cooldown_after) {
+				if (consecutive_failures >= cooldown_after && (await network_up())) {
+					// Another worker that shared the probe may have said so already
+					if (consecutive_failures >= cooldown_after) {
+						log(`${consecutive_failures} failures in a row, but the network is up: going on`)
+						consecutive_failures = 0
+					}
+				} else if (consecutive_failures >= cooldown_after) {
 					const delay = Math.min(
 						cooldown_max_ms,
 						1_000 * 2 ** Math.min(consecutive_failures - cooldown_after, 20),
 					)
 					log(
-						`${consecutive_failures} failures in a row, is the network down? Waiting ${Math.round(delay / 1000)}s`,
+						`${consecutive_failures} failures in a row and the network seems down, waiting ${Math.round(delay / 1000)}s`,
 					)
 					await sleep(delay, signal)
 				}
