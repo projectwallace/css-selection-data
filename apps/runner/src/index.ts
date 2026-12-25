@@ -173,6 +173,12 @@ const crawl = defineCommand({
 			default: '4',
 		},
 		limit: { type: 'string', description: 'Stop after this many sites', valueHint: 'n' },
+		retry: {
+			type: 'boolean',
+			description: 'Scrape sites that failed in an earlier run again',
+			negativeDescription: 'Leave sites that failed in an earlier run alone',
+			default: true,
+		},
 		'min-free-gb': {
 			type: 'string',
 			description: 'Stop when the disk has less free space than this',
@@ -196,6 +202,7 @@ const crawl = defineCommand({
 				min_free_gb: whole_number('min-free-gb', args['min-free-gb'], 10, 0),
 				site_timeout_s: whole_number('site-timeout', args['site-timeout'], 20),
 				max_site_mb: whole_number('max-site-mb', args['max-site-mb'], 256),
+				retry: args.retry,
 				signal: controller.signal,
 				reporter,
 				...(r2 ? { r2 } : {}),

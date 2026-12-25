@@ -137,6 +137,9 @@ test(
 	'a later run retries only the failed sites, until they run out of attempts',
 	{ timeout: 60_000 },
 	async () => {
+		// Not this one: it leaves the failed sites alone
+		expect((await crawl_command(options({ retry: false }))).processed).toBe(0)
+
 		await crawl_command(options())
 		await crawl_command(options())
 		const failed = rows().filter((row) => row.status === 'failed')
