@@ -15,6 +15,7 @@ const view: DashboardView = {
 		skipped: 3_311,
 		failed: 813,
 		failed_final: 801,
+		retry_now: 0,
 		median_duration_ms: 900,
 		disk_bytes: 18.4 * GB,
 	},
@@ -125,6 +126,24 @@ test('estimates the time left from the rate, or from the median before there is 
 	).toBeUndefined()
 	expect(estimate_remaining_ms({ ...view, stats: { ...view.stats, pending: 0, claimed: 0 } })).toBe(
 		0,
+	)
+})
+
+test('counts the failed sites this run retries as work left, and tells them apart from the next run', () => {
+	const retrying = {
+		...view,
+		stats: {
+			...view.stats,
+			pending: 0,
+			claimed: 4,
+			failed: 8_351,
+			failed_final: 448,
+			retry_now: 7_890,
+		},
+	}
+	expect(estimate_remaining_ms(retrying)).toBeCloseTo((7_894 / 7.3) * 1000)
+	expect(render(retrying)).toContain(
+		' Active    2 scraping now · 7,890 failed sites to retry · 13 to retry in the next run',
 	)
 })
 

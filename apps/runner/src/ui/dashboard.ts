@@ -97,7 +97,7 @@ function why(counts: Record<string, number>, labels?: Record<string, string>): S
 
 // How long the sites that are left will take, or undefined while there is nothing to base it on
 export function estimate_remaining_ms(view: DashboardView): number | undefined {
-	const remaining = view.stats.pending + view.stats.claimed
+	const remaining = view.stats.pending + view.stats.claimed + view.stats.retry_now
 	if (remaining === 0) {
 		return 0
 	}
@@ -123,7 +123,7 @@ export function render_dashboard(view: DashboardView, options: RenderOptions): s
 
 	const finished = stats.success + stats.skipped + stats.failed_final
 	const ratio = stats.total === 0 ? 0 : finished / stats.total
-	const retry_later = stats.failed - stats.failed_final
+	const retry_later = stats.failed - stats.failed_final - stats.retry_now
 	const attempted = stats.success + stats.failed
 
 	lines.push(
@@ -143,8 +143,10 @@ export function render_dashboard(view: DashboardView, options: RenderOptions): s
 	row('Progress', ['cyan', progress_bar(ratio, bar_width)], `  ${format_percent(ratio)}`)
 	row('', ['dim', `${format_count(finished)} of ${format_count(stats.total)} sites`])
 
+	const retrying =
+		stats.retry_now > 0 ? ` · ${format_count(stats.retry_now)} failed sites to retry` : ''
 	const waiting = retry_later > 0 ? ` · ${format_count(retry_later)} to retry in the next run` : ''
-	row('Active', `${view.active.length} scraping now`, ['dim', waiting])
+	row('Active', `${view.active.length} scraping now`, ['dim', retrying + waiting])
 	const eta = estimate_remaining_ms(view)
 	row(
 		'Speed',

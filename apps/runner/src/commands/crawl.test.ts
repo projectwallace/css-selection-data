@@ -112,8 +112,9 @@ test(
 		})
 		expect(by_origin[origins.dead!]).toMatchObject({ status: 'failed' })
 
+		// Only the successful sites (good, good2 and broken) are stored: the rest live in the DB only
 		const folders = (await readdir(join(out, 'sites'))).toSorted()
-		expect(folders).toHaveLength(7)
+		expect(folders).toHaveLength(3)
 		const good_folder = join(
 			out,
 			'sites',
@@ -176,7 +177,8 @@ test(
 			expect(await readdir(r2_out)).not.toContain('sites')
 
 			const keys = [...r2.objects.keys()]
-			expect(keys.filter((key) => key.startsWith('sites/'))).toHaveLength(3)
+			// Only the good site: the skipped and the failed one live in the DB only
+			expect(keys.filter((key) => key.startsWith('sites/'))).toHaveLength(1)
 			expect(keys.filter((key) => key.startsWith('state/'))).toHaveLength(1)
 			const good = keys.find((key) =>
 				key.startsWith(`sites/${new URL(origins.good!).hostname}_${new URL(origins.good!).port}`),

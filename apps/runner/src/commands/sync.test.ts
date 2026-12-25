@@ -60,11 +60,17 @@ function options(overrides: Partial<SyncOptions> = {}): SyncOptions {
 	}
 }
 
-test('uploads every finished folder as one archive, and skips unfinished ones', async () => {
+test('uploads every successful folder as one archive, and skips unfinished, skipped and failed ones', async () => {
 	await write_sites(5)
 	await mkdir(join(out, 'sites/.tmp-leftover'), { recursive: true })
 	await mkdir(join(out, 'sites/unfinished.test'), { recursive: true })
 	await writeFile(join(out, 'sites/unfinished.test/1.css'), 'a{}')
+	// Written by an older version, which stored failed sites too
+	await mkdir(join(out, 'sites/failed.test'), { recursive: true })
+	await writeFile(
+		join(out, 'sites/failed.test/meta.json'),
+		JSON.stringify({ ...meta('https://failed.test'), status: 'failed', error: 'timeout' }),
+	)
 
 	const result = await sync_command(options())
 	expect(result).toMatchObject({ folders: 5, uploaded: 5, up_to_date: 0, failed: 0 })

@@ -9,6 +9,7 @@ import { site_files } from './site-files.ts'
 export interface SiteStore {
 	// Writes the whole site atomically: readers see the old version or the new one, never half of it.
 	// Returns the metadata as written, with the size of the CSS and JSON files (without `meta.json` itself).
+	// Only successful sites are stored: skipped and failed ones live in the DB only, so for those this writes nothing.
 	write(outcome: Outcome): Promise<SiteMeta>
 	// Metadata of every finished site in the store. Sites whose folder (`sites/<slug>`) `skip` returns true for are
 	// not read at all: reading them can be slow (R2) and the caller already knows them.
@@ -16,6 +17,11 @@ export interface SiteStore {
 	// Removes folders left behind by a crashed write. Returns how many. Recent ones may belong to a write that is
 	// still running (another crawl on the same folder), so only folders older than `min_age_ms` go.
 	clean_leftovers(min_age_ms?: number): Promise<number>
+}
+
+// Skipped and failed sites have no data worth keeping: their row in the DB says all there is to say
+export function is_stored(outcome: Outcome): boolean {
+	return outcome.meta.status === 'success'
 }
 
 const SITES_DIR = 'sites'
@@ -26,6 +32,9 @@ export function create_site_store(out: string): SiteStore {
 
 	return {
 		async write(outcome) {
+			if (!is_stored(outcome)) {
+				return { ...outcome.meta, disk_bytes: 0 }
+			}
 			const slug = origin_to_slug(outcome.meta.origin)
 			const final = join(sites, slug)
 			const suffix = `${slug}-${process.pid}-${randomBytes(4).toString('hex')}`
@@ -44,7 +53,7 @@ export function create_site_store(out: string): SiteStore {
 					await handle.close()
 				}
 
-				// A re-scrape replaces an earlier (failed) folder: move that one aside first
+				// A re-scrape replaces an earlier folder: move that one aside first
 				const old = join(sites, `.old-${suffix}`)
 				const replaced = await rename(final, old).then(
 					() => true,

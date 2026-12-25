@@ -56,13 +56,22 @@ test('writes one archive per site, with the same files a folder on disk gets', a
 	}
 })
 
-test('lists the meta of every site, but downloads only the ones not skipped', async () => {
+test('skipped and failed sites are not uploaded: they live in the DB only', async () => {
 	const store = create_r2_site_store(r2.client())
-	await store.write(success)
-	await store.write({
+	const skipped = await store.write({
 		meta: meta('https://a.test', { status: 'skipped', skip_reason: 'robots.txt' }),
 	})
 	await store.write({ meta: meta('https://b.test', { status: 'failed', error: 'timeout' }) })
+	expect(skipped.disk_bytes).toBe(0)
+	expect(r2.objects.size).toBe(0)
+	expect(store.usage()).toMatchObject({ sites: 0, uploads: 0 })
+})
+
+test('lists the meta of every site, but downloads only the ones not skipped', async () => {
+	const store = create_r2_site_store(r2.client())
+	await store.write(success)
+	await store.write({ ...success, meta: meta('https://a.test') })
+	await store.write({ ...success, meta: meta('https://b.test') })
 	r2.objects.set('sites/junk.txt', { body: Buffer.from('x'), last_modified: 0 })
 	r2.log.length = 0
 
@@ -70,7 +79,7 @@ test('lists the meta of every site, but downloads only the ones not skipped', as
 	for await (const site of store.list_meta((folder) => folder === 'sites/example.com')) {
 		listed.push(`${site.origin} ${site.status}`)
 	}
-	expect(listed).toEqual(['https://a.test skipped', 'https://b.test failed'])
+	expect(listed).toEqual(['https://a.test success', 'https://b.test success'])
 	expect(r2.log.filter((line) => line.startsWith('GET sites/'))).toEqual([
 		'GET sites/a.test.tar.gz 200',
 		'GET sites/b.test.tar.gz 200',

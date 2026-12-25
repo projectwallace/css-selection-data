@@ -115,12 +115,16 @@ test('failed sites are only retried by a later run, up to MAX_ATTEMPTS', () => {
 	const site = first_run.claim()!
 	first_run.record(meta(site.origin, { status: 'failed', error: 'timeout' }))
 	expect(first_run.claim()).toBeUndefined()
+	expect(first_run.stats()).toMatchObject({ failed: 1, retry_now: 0 })
 
 	time += 1000
 	for (let run = 1; run < MAX_ATTEMPTS; run++) {
 		const next_run = queue({ retry_before: time })
+		// This run retries it: it failed before the run started
+		expect(next_run.stats()).toMatchObject({ failed: 1, retry_now: 1 })
 		expect(next_run.claim()?.origin).toBe(site.origin)
 		next_run.record(meta(site.origin, { status: 'failed', error: 'timeout' }))
+		expect(next_run.stats()).toMatchObject({ failed: 1, retry_now: 0 })
 		time += 1000
 	}
 	expect(queue({ retry_before: time }).claim()).toBeUndefined()

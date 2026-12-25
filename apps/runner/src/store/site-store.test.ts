@@ -75,31 +75,49 @@ test('writes css, sources, result and meta files', async () => {
 	})
 })
 
-test('returns the metadata with the size of the files, which is zero for a site without files', async () => {
+test('returns the metadata with the size of the files, which is zero for a site that is not stored', async () => {
 	const store = create_site_store(out)
 	expect((await store.write(success)).disk_bytes).toBeGreaterThan(40)
 	const failed = await store.write({ meta: meta({ status: 'failed', error: 'timeout' }) })
 	expect(failed).toEqual({ ...meta({ status: 'failed', error: 'timeout' }), disk_bytes: 0 })
 })
 
-test('a skipped site only gets a meta.json', async () => {
-	await create_site_store(out).write({
-		meta: meta({ status: 'skipped', skip_reason: 'robots.txt' }),
+test('skipped and failed sites are not stored: they live in the DB only', async () => {
+	const store = create_site_store(out)
+	await store.write({ meta: meta({ status: 'skipped', skip_reason: 'robots.txt' }) })
+	await store.write({
+		meta: meta({
+			origin: 'https://b.test',
+			folder: 'sites/b.test',
+			status: 'failed',
+			error: 'timeout',
+		}),
 	})
-	expect(await readdir(join(out, 'sites/example.com'))).toEqual(['meta.json'])
+	await expect(readdir(join(out, 'sites'))).rejects.toThrow(/ENOENT/)
+})
+
+test('a failed retry leaves an earlier successful folder alone', async () => {
+	const store = create_site_store(out)
+	await store.write(success)
+	await store.write({ meta: meta({ status: 'failed', error: 'timeout' }) })
+	expect(JSON.parse(await readFile(join(out, 'sites/example.com/meta.json'), 'utf8')).status).toBe(
+		'success',
+	)
 })
 
 test('a second write replaces the folder without leaving anything behind', async () => {
 	const store = create_site_store(out)
-	await store.write({ meta: meta({ status: 'failed', error: 'timeout' }) })
 	await store.write(success)
-	expect((await readdir(join(out, 'sites/example.com'))).toSorted()).toContain('1.css')
+	await store.write({ ...success, meta: meta({ css_bytes: 99 }) })
+	expect(
+		JSON.parse(await readFile(join(out, 'sites/example.com/meta.json'), 'utf8')).css_bytes,
+	).toBe(99)
 	expect(await readdir(join(out, 'sites'))).toEqual(['example.com'])
 })
 
 test('a failed write leaves no partial folder and keeps the previous one', async () => {
 	const store = create_site_store(out)
-	await store.write({ meta: meta({ status: 'failed', error: 'timeout' }) })
+	await store.write(success)
 	const broken: Outcome = {
 		meta: meta(),
 		files: {
@@ -112,7 +130,7 @@ test('a failed write leaves no partial folder and keeps the previous one', async
 	await expect(store.write(broken)).rejects.toThrow(/undefined|string|Buffer/)
 	expect(await readdir(join(out, 'sites'))).toEqual(['example.com'])
 	expect(JSON.parse(await readFile(join(out, 'sites/example.com/meta.json'), 'utf8')).status).toBe(
-		'failed',
+		'success',
 	)
 })
 

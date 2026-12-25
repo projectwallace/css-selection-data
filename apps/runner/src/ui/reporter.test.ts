@@ -11,6 +11,7 @@ const stats = {
 	skipped: 5,
 	failed: 3,
 	failed_final: 1,
+	retry_now: 0,
 	median_duration_ms: 1500,
 	disk_bytes: 5 * 1024 ** 2,
 }
