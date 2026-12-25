@@ -26,6 +26,8 @@ export type CrawlOptions = {
 	min_free_gb: number
 	site_timeout_s: number
 	max_site_mb: number
+	// Scrape sites that failed in an earlier run again (default true)
+	retry?: boolean
 	signal: AbortSignal
 	reporter: Reporter
 	// Write the sites to this R2 bucket instead of `<out>/sites`. The list and the database stay in `out`, and a
@@ -104,8 +106,8 @@ export async function crawl_command(options: CrawlOptions): Promise<PoolResult> 
 		const queue = create_queue(db, {
 			// Longer than any site can take, so a live claim is never taken over
 			lease_ms: Math.max(5 * 60_000, 3 * site_timeout_ms),
-			// Failed sites are retried by the next run, not by this one
-			retry_before: Date.now(),
+			// Failed sites are retried by the next run, not by this one. No site failed before 0: that retries none.
+			retry_before: options.retry === false ? 0 : Date.now(),
 		})
 		if (queue.stats().total === 0) {
 			throw new Error(`No sites to scrape in ${out}: run the \`list\` command first`)
